@@ -2,24 +2,27 @@ import Foundation
 import CoreLocation
 
 public enum MapTheme: String, CaseIterable, Codable, Identifiable {
-    case darkOLED = "dark_oled"
+    case vectorNative = "vector_native"
     case standardDay = "standard_day"
+    case darkOLED = "dark_oled"
     case satellite = "satellite"
 
     public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
+        case .vectorNative: return "Bản đồ Vector"
+        case .standardDay: return "Đường phố OSM"
         case .darkOLED: return "Ban đêm OLED"
-        case .standardDay: return "Đường phố"
         case .satellite: return "Vệ tinh"
         }
     }
 
     public var symbolName: String {
         switch self {
-        case .darkOLED: return "moon.stars.fill"
+        case .vectorNative: return "map.circle.fill"
         case .standardDay: return "map.fill"
+        case .darkOLED: return "moon.stars.fill"
         case .satellite: return "globe.asia.australia.fill"
         }
     }

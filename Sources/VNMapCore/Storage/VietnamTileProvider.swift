@@ -1,13 +1,13 @@
 import Foundation
 import UIKit
-import SQLite3
 
-/// Động cơ cung cấp mảnh bản đồ 3 tầng cho Apple Watch:
-/// Tầng 1: RAM Cache (< 30 MB) -> Tầng 2: Offline Disk (PMTiles / MBTiles / Cache) -> Tầng 3: CDN Online + Tự lưu Offline.
+/// Động cơ cung cấp mảnh bản đồ 3 tầng cho Apple Watch (đã tối ưu cho watchOS Bluetooth/Wi-Fi proxy):
+/// Tầng 1: RAM Cache (< 28 MB) -> Tầng 2: Offline Disk (PMTiles / Cache) -> Tầng 3: Đa nguồn CDN dự phòng + Tự lưu Offline.
 @MainActor
 public final class VietnamTileProvider: ObservableObject {
     @Published public private(set) var tileRevision: Int = 0
     @Published public private(set) var installedOfflinePacks: [String] = []
+    @Published public private(set) var isLoadingTiles: Bool = false
 
     private let memoryCache = NSCache<NSString, UIImage>()
     private var inFlightKeys = Set<String>()
@@ -15,12 +15,16 @@ public final class VietnamTileProvider: ObservableObject {
     private let session: URLSession
 
     public init() {
-        memoryCache.countLimit = 48
-        memoryCache.totalCostLimit = 28 * 1024 * 1024 // Giới hạn tối đa 28 MB RAM cho Apple Watch
+        memoryCache.countLimit = 64
+        memoryCache.totalCostLimit = 28 * 1024 * 1024
 
         let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 12
-        cfg.httpAdditionalHeaders = ["User-Agent": "VietDoWatch/1.0 (watchOS; Vietnam Offline Map)"]
+        cfg.timeoutIntervalForRequest = 30
+        cfg.timeoutIntervalForResource = 45
+        cfg.waitsForConnectivity = true
+        cfg.httpAdditionalHeaders = [
+            "User-Agent": "Mozilla/5.0 (Apple Watch; watchOS 10.0) VietDoWatch/1.1"
+        ]
         self.session = URLSession(configuration: cfg)
 
         reloadOfflinePacks()
@@ -40,7 +44,6 @@ public final class VietnamTileProvider: ObservableObject {
         return dir
     }
 
-    /// Quét lại toàn bộ gói bản đồ offline đã đồng bộ từ iPhone sang Apple Watch.
     public func reloadOfflinePacks() {
         pmTilesReaders.removeAll()
         var names: [String] = []
@@ -63,7 +66,7 @@ public final class VietnamTileProvider: ObservableObject {
         memoryCache.removeAllObjects()
         try? FileManager.default.removeItem(at: tileCacheDirectory)
         try? FileManager.default.createDirectory(at: tileCacheDirectory, withIntermediateDirectories: true)
-        tileRevision += 1
+        tileRevision &+= 1
     }
 
     public func cachedDiskSizeMB() -> Double {
@@ -81,8 +84,8 @@ public final class VietnamTileProvider: ObservableObject {
         return Double(total) / 1_048_576.0
     }
 
-    /// Lấy ảnh mảnh bản đồ (z, x, y) theo giao diện hiện tại. Nếu chưa có sẵn, tự tải bất đồng bộ và cập nhật Canvas.
-    public func tileImage(z: Int, x: Int, y: Int, theme: MapTheme) -> UIImage? {
+    /// Đọc ảnh mảnh bản đồ có sẵn trong RAM / Offline Disk (KHÔNG gây side-effect khi SwiftUI đang vẽ).
+    public func cachedTileImage(z: Int, x: Int, y: Int, theme: MapTheme) -> UIImage? {
         let maxIndex = (1 << z) - 1
         guard z >= 0, z <= 19, x >= 0, x <= maxIndex, y >= 0, y <= maxIndex else { return nil }
 
@@ -91,7 +94,7 @@ public final class VietnamTileProvider: ObservableObject {
             return cached
         }
 
-        // Tầng 2A: Kiểm tra PMTiles raster offline (PNG/JPEG/WebP, tileType != 1)
+        // Tầng 2A: PMTiles raster offline
         for reader in pmTilesReaders where reader.header.tileType != 1 {
             if let raw = reader.tileData(z: z, x: x, y: y), let img = UIImage(data: raw) {
                 memoryCache.setObject(img, forKey: key as NSString, cost: raw.count)
@@ -99,42 +102,68 @@ public final class VietnamTileProvider: ObservableObject {
             }
         }
 
-        // Tầng 2B: Kiểm tra bộ nhớ đệm đĩa đã lưu tự động
+        // Tầng 2B: Bộ nhớ đệm đĩa đã lưu tự động
         let diskURL = diskPath(theme: theme, z: z, x: x, y: y)
         if let diskData = try? Data(contentsOf: diskURL), let img = UIImage(data: diskData) {
             memoryCache.setObject(img, forKey: key as NSString, cost: diskData.count)
             return img
         }
 
-        // Tầng 3: Tải mảnh bản đồ từ máy chủ trực tuyến & tự lưu làm cache offline cho lần sau
-        if !inFlightKeys.contains(key) {
-            inFlightKeys.insert(key)
-            Task { [weak self] in
-                await self?.fetchAndCacheTile(key: key, theme: theme, z: z, x: x, y: y, diskURL: diskURL)
-            }
-        }
         return nil
     }
 
-    private func fetchAndCacheTile(key: String, theme: MapTheme, z: Int, x: Int, y: Int, diskURL: URL) async {
-        defer { inFlightKeys.remove(key) }
-        guard let url = remoteTileURL(theme: theme, z: z, x: x, y: y) else { return }
+    /// Tải trước toàn bộ các mảnh bản đồ trong khung hình Apple Watch (gọi ngoài vòng vẽ Canvas).
+    public func prefetchTiles(z: Int, minX: Int, maxX: Int, minY: Int, maxY: Int, theme: MapTheme) {
+        guard theme != .vectorNative else { return }
+        let maxIndex = (1 << z) - 1
+        let clampedMinX = max(0, minX)
+        let clampedMaxX = min(maxIndex, maxX)
+        let clampedMinY = max(0, minY)
+        let clampedMaxY = min(maxIndex, maxY)
+        guard clampedMinX <= clampedMaxX, clampedMinY <= clampedMaxY else { return }
 
-        do {
-            let (data, response) = try await session.data(from: url)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let image = UIImage(data: data) else {
-                return
+        for tx in clampedMinX...clampedMaxX {
+            for ty in clampedMinY...clampedMaxY {
+                if cachedTileImage(z: z, x: tx, y: ty, theme: theme) != nil {
+                    continue
+                }
+                let key = "\(theme.rawValue)/\(z)/\(tx)/\(ty)"
+                if !inFlightKeys.contains(key) {
+                    inFlightKeys.insert(key)
+                    isLoadingTiles = true
+                    let diskURL = diskPath(theme: theme, z: z, x: tx, y: ty)
+                    Task { [weak self] in
+                        await self?.fetchAndCacheTile(key: key, theme: theme, z: z, x: tx, y: ty, diskURL: diskURL)
+                    }
+                }
             }
+        }
+    }
 
-            let folder = diskURL.deletingLastPathComponent()
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? data.write(to: diskURL, options: .atomic)
+    private func fetchAndCacheTile(key: String, theme: MapTheme, z: Int, x: Int, y: Int, diskURL: URL) async {
+        defer {
+            inFlightKeys.remove(key)
+            isLoadingTiles = !inFlightKeys.isEmpty
+        }
 
-            memoryCache.setObject(image, forKey: key as NSString, cost: data.count)
-            tileRevision &+= 1
-        } catch {
-            // Ngoại tuyến hoàn toàn: giữ im lặng để không làm gián đoạn giao diện
+        for url in remoteTileURLs(theme: theme, z: z, x: x, y: y) {
+            do {
+                let (data, response) = try await session.data(from: url)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                      let image = UIImage(data: data) else {
+                    continue
+                }
+
+                let folder = diskURL.deletingLastPathComponent()
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try? data.write(to: diskURL, options: .atomic)
+
+                memoryCache.setObject(image, forKey: key as NSString, cost: data.count)
+                tileRevision &+= 1
+                return
+            } catch {
+                continue
+            }
         }
     }
 
@@ -146,18 +175,27 @@ public final class VietnamTileProvider: ObservableObject {
             .appendingPathComponent("\(y).png")
     }
 
-    private func remoteTileURL(theme: MapTheme, z: Int, x: Int, y: Int) -> URL? {
+    /// Danh sách CDN dự phòng tự động chuyển đổi nếu 1 máy chủ bị chậm/chặn trên Apple Watch.
+    private func remoteTileURLs(theme: MapTheme, z: Int, x: Int, y: Int) -> [URL] {
+        let sub = ["a", "b", "c", "d"][(x + y) % 4]
         switch theme {
+        case .vectorNative:
+            return []
         case .darkOLED:
-            // Carto Dark Matter @2x: tương phản cực tốt trên màn hình OLED Apple Watch
-            let sub = ["a", "b", "c", "d"][(x + y) % 4]
-            return URL(string: "https://\(sub).basemaps.cartocdn.com/dark_all/\(z)/\(x)/\(y)@2x.png")
+            return [
+                URL(string: "https://\(sub).basemaps.cartocdn.com/dark_all/\(z)/\(x)/\(y)@2x.png"),
+                URL(string: "https://\(sub).basemaps.cartocdn.com/dark_all/\(z)/\(x)/\(y).png")
+            ].compactMap { $0 }
         case .standardDay:
-            // OpenStreetMap chuẩn chi tiết từng con đường & ngõ tại Việt Nam
-            return URL(string: "https://tile.openstreetmap.org/\(z)/\(x)/\(y).png")
+            return [
+                URL(string: "https://\(sub).basemaps.cartocdn.com/rastertiles/voyager/\(z)/\(x)/\(y)@2x.png"),
+                URL(string: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/\(z)/\(y)/\(x)"),
+                URL(string: "https://tile.openstreetmap.org/\(z)/\(x)/\(y).png")
+            ].compactMap { $0 }
         case .satellite:
-            // Ảnh vệ tinh độ phân giải cao Esri World Imagery
-            return URL(string: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/\(z)/\(y)/\(x)")
+            return [
+                URL(string: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/\(z)/\(y)/\(x)")
+            ].compactMap { $0 }
         }
     }
 }

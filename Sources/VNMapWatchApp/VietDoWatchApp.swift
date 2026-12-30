@@ -17,7 +17,7 @@ struct WatchRootView: View {
 
     @State private var mapCenter: CLLocationCoordinate2D = WebMercator.defaultCenter
     @State private var zoomLevel: Double = 14.5
-    @State private var theme: MapTheme = .darkOLED
+    @State private var theme: MapTheme = .vectorNative
 
     @State private var showSearch = false
     @State private var showLayers = false
