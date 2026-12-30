@@ -2,15 +2,16 @@ import Foundation
 import WatchConnectivity
 import CryptoKit
 
-/// Quản lý đồng bộ hai chiều giữa iPhone Companion và Apple Watch:
-/// - Gửi nhanh điểm đến / lộ trình tức thì (sendMessage / updateApplicationContext)
-/// - Chuyển gói bản đồ Offline PMTiles / SQLite qua Wi-Fi cục bộ (transferFile) kèm xác thực SHA-256.
+/// Quản lý đồng bộ hai chiều kiểu G Navigation giữa iPhone Companion và Apple Watch:
+/// - Gửi nhanh điểm đến (VietnamPlace) hoặc trọn bộ lộ trình đã tính sẵn (ComputedRoute) để Watch mở dẫn đường tức thì.
+/// - Chuyển gói bản đồ Offline PMTiles / SQLite qua Wi-Fi cục bộ kèm xác thực SHA-256.
 @MainActor
 public final class WatchSyncService: NSObject, ObservableObject {
     public static let shared = WatchSyncService()
 
     @Published public private(set) var isReachable: Bool = false
     @Published public private(set) var receivedDestination: VietnamPlace?
+    @Published public private(set) var receivedRoute: ComputedRoute?
     @Published public private(set) var lastSyncMessage: String = "Sẵn sàng đồng bộ"
     @Published public private(set) var activeTransferProgress: Double = 0.0
 
@@ -25,29 +26,41 @@ public final class WatchSyncService: NSObject, ObservableObject {
         }
     }
 
-    /// iPhone -> Apple Watch: Gửi ngay một địa điểm Việt Nam để mở dẫn đường trên đồng hồ.
+    /// iPhone -> Apple Watch: Gửi ngay một địa điểm Việt Nam để xem trên đồng hồ.
     public func sendDestinationToWatch(_ place: VietnamPlace) {
         guard WCSession.isSupported() else { return }
         guard let encoded = try? JSONEncoder().encode(place) else { return }
         let payload: [String: Any] = ["destination_json": encoded]
+        deliverPayload(payload, successText: "Đã gửi \"\(place.name)\" sang Apple Watch")
+    }
 
+    /// iPhone -> Apple Watch (chuẩn G Navigation): Gửi trọn bộ lộ trình Turn-by-Turn để Watch bắt đầu dẫn đường ngay lập tức!
+    public func sendRouteToWatch(_ route: ComputedRoute) {
+        guard WCSession.isSupported() else { return }
+        guard let encoded = try? JSONEncoder().encode(route) else { return }
+        let payload: [String: Any] = ["route_json": encoded]
+        deliverPayload(payload, successText: "Đã phát lộ trình \"\(route.destination.name)\" sang Apple Watch")
+    }
+
+    private func deliverPayload(_ payload: [String: Any], successText: String) {
         if WCSession.default.isReachable {
             WCSession.default.sendMessage(payload, replyHandler: { [weak self] _ in
                 Task { @MainActor in
-                    self?.lastSyncMessage = "Đã gửi \"\(place.name)\" sang Apple Watch"
+                    self?.lastSyncMessage = successText
                 }
-            }, errorHandler: { [weak self] err in
+            }, errorHandler: { [weak self] _ in
+                try? WCSession.default.updateApplicationContext(payload)
                 Task { @MainActor in
-                    self?.lastSyncMessage = "Đang chờ Watch thức dậy: \(err.localizedDescription)"
+                    self?.lastSyncMessage = "Đã xếp hàng đồng bộ khi Watch sáng màn hình"
                 }
             })
         } else {
             try? WCSession.default.updateApplicationContext(payload)
-            lastSyncMessage = "Đã xếp hàng gửi \"\(place.name)\" sang Apple Watch"
+            lastSyncMessage = "Đã gửi nền — mở ViệtĐồ trên Watch để nhận ngay"
         }
     }
 
-    /// iPhone -> Apple Watch: Chuyển tệp bản đồ offline (PMTiles / vn-search.sqlite) kèm mã kiểm tra SHA-256.
+    /// iPhone -> Apple Watch: Chuyển tệp bản đồ offline kèm mã kiểm tra SHA-256.
     public func transferOfflinePack(fileURL: URL, packId: String, sha256: String) {
         guard WCSession.isSupported() else { return }
         let metadata: [String: Any] = [
@@ -139,6 +152,14 @@ extension WatchSyncService: WCSessionDelegate {
     }
 
     nonisolated private func handleIncomingPayload(_ payload: [String: Any]) {
+        if let routeData = payload["route_json"] as? Data,
+           let route = try? JSONDecoder().decode(ComputedRoute.self, from: routeData) {
+            Task { @MainActor in
+                self.receivedRoute = route
+                self.lastSyncMessage = "Nhận lộ trình dẫn đường từ iPhone: \(route.destination.name)"
+            }
+            return
+        }
         if let data = payload["destination_json"] as? Data,
            let place = try? JSONDecoder().decode(VietnamPlace.self, from: data) {
             Task { @MainActor in

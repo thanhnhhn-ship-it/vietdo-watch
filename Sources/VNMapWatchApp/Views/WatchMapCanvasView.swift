@@ -255,7 +255,7 @@ public struct WatchMapCanvasView: View {
             .onChange(of: zoomLevel) { _, _ in triggerPrefetch(canvasSize: size) }
             .onChange(of: theme) { _, _ in triggerPrefetch(canvasSize: size) }
             .gesture(
-                DragGesture()
+                DragGesture(minimumDistance: 14)
                     .onChanged { value in
                         guard interactive else { return }
                         dragOffset = value.translation

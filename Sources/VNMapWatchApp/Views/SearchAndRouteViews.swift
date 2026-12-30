@@ -1,11 +1,13 @@
 import SwiftUI
 import CoreLocation
+import WatchKit
 
-/// Màn hình Tìm kiếm tiếng Việt (Giọng nói / Gõ nhanh) + Phím tắt 1 chạm đặc thù Việt Nam.
+/// Màn hình Tìm kiếm kiểu G Navigation: Nhà / Cơ quan 1 chạm + Giọng nói tiếng Việt + Lịch sử gần đây + Tiện ích VN.
 struct WatchSearchView: View {
     let userLocation: CLLocationCoordinate2D
     let onSelectPlace: (VietnamPlace) -> Void
 
+    @ObservedObject private var savedStore = SavedPlacesStore.shared
     @State private var query: String = ""
     @State private var results: [VietnamPlace] = VietnamPlace.featuredVietnamPlaces
     @State private var isLoading: Bool = false
@@ -29,10 +31,85 @@ struct WatchSearchView: View {
             }
 
             if query.isEmpty {
-                Section("Tìm nhanh quanh bạn") {
+                // Phím tắt Nhà / Cơ quan chuẩn G Navigation
+                Section("Đi nhanh 1 chạm") {
+                    HStack(spacing: 6) {
+                        Button {
+                            WKInterfaceDevice.current().play(.click)
+                            if let home = savedStore.homePlace {
+                                onSelectPlace(home)
+                            } else {
+                                savedStore.setHome(coordinate: userLocation)
+                            }
+                        } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: "house.fill")
+                                    .foregroundColor(.green)
+                                    .font(.system(size: 16))
+                                Text(savedStore.homePlace != nil ? "Về Nhà" : "Lưu Nhà")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.green.opacity(0.18))
+                            .cornerRadius(10)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            WKInterfaceDevice.current().play(.click)
+                            if let work = savedStore.workPlace {
+                                onSelectPlace(work)
+                            } else {
+                                savedStore.setWork(coordinate: userLocation)
+                            }
+                        } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: "building.2.fill")
+                                    .foregroundColor(.cyan)
+                                    .font(.system(size: 16))
+                                Text(savedStore.workPlace != nil ? "Cơ quan" : "Lưu C.Quan")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.cyan.opacity(0.18))
+                            .cornerRadius(10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+
+                if !savedStore.recentPlaces.isEmpty {
+                    Section("Gần đây") {
+                        ForEach(savedStore.recentPlaces.prefix(5)) { place in
+                            Button {
+                                WKInterfaceDevice.current().play(.click)
+                                onSelectPlace(place)
+                            } label: {
+                                HStack {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .foregroundColor(.yellow)
+                                        .font(.system(size: 12))
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(place.name)
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .lineLimit(1)
+                                        Text(formatDist(to: place))
+                                            .font(.system(size: 10))
+                                            .foregroundColor(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section("Tiện ích quanh bạn") {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                         ForEach(quickCategories, id: \.title) { cat in
                             Button {
+                                WKInterfaceDevice.current().play(.click)
                                 performCategorySearch(cat.title)
                             } label: {
                                 VStack(spacing: 3) {
@@ -43,10 +120,9 @@ struct WatchSearchView: View {
                                         .font(.system(size: 10, weight: .medium))
                                         .lineLimit(1)
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(Color.gray.opacity(0.2))
-                                .cornerRadius(8)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(Color.gray.opacity(0.22))
+                                .cornerRadius(10)
                             }
                             .buttonStyle(.plain)
                         }
@@ -56,12 +132,14 @@ struct WatchSearchView: View {
                 }
             }
 
-            Section(isLoading ? "Đang tìm..." : "Kết quả (\(results.count))") {
+            Section(isLoading ? "Đang tìm..." : "Địa điểm Việt Nam (\(results.count))") {
                 if isLoading {
                     ProgressView()
                 } else {
                     ForEach(results) { place in
                         Button {
+                            WKInterfaceDevice.current().play(.click)
+                            savedStore.addRecent(place)
                             onSelectPlace(place)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
@@ -132,24 +210,25 @@ struct WatchRouteSelectionView: View {
                     .font(.system(size: 14, weight: .bold))
                     .lineLimit(2)
 
-                // Chọn phương tiện: Mặc định Xe máy (motor_scooter) chuẩn Việt Nam
-                HStack(spacing: 4) {
+                // Chọn phương tiện: Nút cao 44pt bấm siêu nhạy
+                HStack(spacing: 5) {
                     ForEach(TravelMode.allCases) { mode in
                         Button {
+                            WKInterfaceDevice.current().play(.click)
                             selectedMode = mode
                             calculateRoute()
                         } label: {
-                            VStack(spacing: 2) {
+                            VStack(spacing: 3) {
                                 Image(systemName: mode.symbolName)
-                                    .font(.system(size: 14))
+                                    .font(.system(size: 15))
                                 Text(mode.displayName)
-                                    .font(.system(size: 9, weight: .semibold))
+                                    .font(.system(size: 9.5, weight: .semibold))
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(selectedMode == mode ? Color.green : Color.gray.opacity(0.25))
                             .foregroundColor(selectedMode == mode ? .black : .white)
-                            .cornerRadius(8)
+                            .cornerRadius(10)
+                            .contentShape(RoundedRectangle(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)
                     }
@@ -170,7 +249,7 @@ struct WatchRouteSelectionView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(route.formattedDuration)
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.system(size: 19, weight: .bold))
                                 .foregroundColor(.green)
                             Spacer()
                             Text(route.formattedDistance)
@@ -188,15 +267,17 @@ struct WatchRouteSelectionView: View {
                         }
                     }
                     .padding(8)
-                    .background(Color.gray.opacity(0.18))
+                    .background(Color.gray.opacity(0.2))
                     .cornerRadius(10)
 
                     Button {
+                        WKInterfaceDevice.current().play(.start)
+                        SavedPlacesStore.shared.addRecent(destination)
                         onStartNavigation(route)
                     } label: {
                         Label("BẮT ĐẦU ĐI", systemImage: "location.north.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .frame(maxWidth: .infinity)
+                            .font(.system(size: 14, weight: .bold))
+                            .frame(maxWidth: .infinity, minHeight: 40)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.green)

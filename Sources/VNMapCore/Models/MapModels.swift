@@ -176,7 +176,10 @@ public struct RouteCoordinate: Codable {
     }
 }
 
-public struct ComputedRoute: Codable, Identifiable {
+public struct ComputedRoute: Codable, Identifiable, Equatable {
+    public static func == (lhs: ComputedRoute, rhs: ComputedRoute) -> Bool {
+        lhs.id == rhs.id
+    }
     public let id: String
     public let destination: VietnamPlace
     public let mode: TravelMode
