@@ -1,5 +1,5 @@
 import Foundation
-import zlib
+import Compression
 
 /// Bộ đọc tệp PMTiles v3 thuần Swift không cần giải nén toàn tệp vào RAM.
 /// Tối ưu riêng cho Apple Watch: chỉ dùng FileHandle.seek đọc đúng mảnh bản đồ cần vẽ (< 15 MB RAM).
@@ -38,7 +38,6 @@ public final class PMTilesReader {
             return nil
         }
 
-        // Kiểm tra magic bytes "PMTiles" + version 3
         let magic = String(data: headerData.subdata(in: 0..<7), encoding: .ascii)
         let version = headerData[7]
         guard magic == "PMTiles", version == 3 else {
@@ -158,7 +157,6 @@ public final class PMTilesReader {
             } else if entry.runLength > 0 && tileId < entry.tileId + UInt64(entry.runLength) {
                 return entry
             } else if entry.runLength == 0 {
-                // Leaf directory covers up to the next entry's tileId
                 let nextId = (mid + 1 < entries.count) ? entries[mid + 1].tileId : UInt64.max
                 if tileId < nextId {
                     return entry
@@ -222,38 +220,63 @@ public final class PMTilesReader {
     }
 }
 
-/// Giải nén Gzip dùng sẵn thư viện zlib của hệ điều hành Apple (không cần gói ngoài).
+/// Giải nén Gzip (RFC 1952) bằng Apple Compression framework gốc (tương thích 100% watchOS & iOS, không cần thư viện ngoài).
 public enum GzipHelper {
     public static func gunzip(_ data: Data) -> Data? {
-        guard !data.isEmpty else { return nil }
-        var stream = z_stream()
-        var status: Int32
-
-        status = inflateInit2_(&stream, 15 + 32, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
-        guard status == Z_OK else { return nil }
-        defer { inflateEnd(&stream) }
-
-        var output = Data(capacity: data.count * 3)
-        let chunkSize = 16384
-        var buffer = [UInt8](repeating: 0, count: chunkSize)
-
-        data.withUnsafeBytes { rawBuf in
-            guard let base = rawBuf.bindMemory(to: Bytef.self).baseAddress else { return }
-            stream.next_in = UnsafeMutablePointer(mutating: base)
-            stream.avail_in = uInt(data.count)
-
-            repeat {
-                buffer.withUnsafeMutableBufferPointer { outBuf in
-                    stream.next_out = outBuf.baseAddress
-                    stream.avail_out = uInt(chunkSize)
-                    status = inflate(&stream, Z_NO_FLUSH)
-                    let produced = chunkSize - Int(stream.avail_out)
-                    if produced > 0, let ptr = outBuf.baseAddress {
-                        output.append(ptr, count: produced)
-                    }
-                }
-            } while status == Z_OK
+        guard data.count > 18, data[0] == 0x1F, data[1] == 0x8B, data[2] == 0x08 else {
+            return nil
         }
-        return status == Z_STREAM_END ? output : nil
+
+        let flags = data[3]
+        var offset = 10
+
+        // FEXTRA
+        if (flags & 0x04) != 0 {
+            guard offset + 2 <= data.count else { return nil }
+            let extraLen = Int(data[offset]) | (Int(data[offset + 1]) << 8)
+            offset += 2 + extraLen
+        }
+        // FNAME
+        if (flags & 0x08) != 0 {
+            while offset < data.count && data[offset] != 0 { offset += 1 }
+            offset += 1
+        }
+        // FCOMMENT
+        if (flags & 0x10) != 0 {
+            while offset < data.count && data[offset] != 0 { offset += 1 }
+            offset += 1
+        }
+        // FHCRC
+        if (flags & 0x02) != 0 {
+            offset += 2
+        }
+
+        let payloadEnd = data.count - 8
+        guard offset < payloadEnd else { return nil }
+        let deflatePayload = data.subdata(in: offset..<payloadEnd)
+
+        var capacity = max(deflatePayload.count * 4, 4096)
+        for _ in 0..<4 {
+            let dest = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+            defer { dest.deallocate() }
+
+            let decodedCount = deflatePayload.withUnsafeBytes { rawBuf -> Int in
+                guard let srcPtr = rawBuf.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return 0 }
+                return compression_decode_buffer(
+                    dest,
+                    capacity,
+                    srcPtr,
+                    deflatePayload.count,
+                    nil,
+                    COMPRESSION_ZLIB
+                )
+            }
+
+            if decodedCount > 0 && decodedCount < capacity {
+                return Data(bytes: dest, count: decodedCount)
+            }
+            capacity *= 4
+        }
+        return nil
     }
 }

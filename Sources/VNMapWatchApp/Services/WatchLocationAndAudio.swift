@@ -3,7 +3,7 @@ import CoreLocation
 import WatchKit
 import AVFoundation
 
-/// Quản lý GPS & la bàn trên Apple Watch, hỗ trợ chạy nền liên tục khi đang dẫn đường.
+/// Quản lý GPS trên Apple Watch, hỗ trợ chạy nền liên tục khi đang dẫn đường.
 @MainActor
 public final class WatchLocationManager: NSObject, ObservableObject {
     @Published public var currentCoordinate: CLLocationCoordinate2D = WebMercator.defaultCenter
@@ -27,9 +27,6 @@ public final class WatchLocationManager: NSObject, ObservableObject {
             manager.requestWhenInUseAuthorization()
         }
         manager.startUpdatingLocation()
-        if CLLocationManager.headingAvailable() {
-            manager.startUpdatingHeading()
-        }
     }
 
     public func setNavigationBackgroundMode(_ active: Bool) {
@@ -46,11 +43,11 @@ public final class WatchLocationManager: NSObject, ObservableObject {
 extension WatchLocationManager: CLLocationManagerDelegate {
     nonisolated public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
+        if status == .authorizedWhenInUse || status == .authorizedAlways {
+            manager.startUpdatingLocation()
+        }
         Task { @MainActor in
             self.authorizationStatus = status
-            if status == .authorizedWhenInUse || status == .authorizedAlways {
-                manager.startUpdatingLocation()
-            }
         }
     }
 
@@ -58,18 +55,14 @@ extension WatchLocationManager: CLLocationManagerDelegate {
         guard let latest = locations.last, latest.horizontalAccuracy >= 0 else { return }
         let coord = latest.coordinate
         let spd = max(0, latest.speed * 3.6)
+        let course = latest.course >= 0 ? latest.course : nil
         Task { @MainActor in
             self.currentCoordinate = coord
             self.speedKmh = spd
+            if let course {
+                self.headingDegrees = course
+            }
             self.hasGPSFix = true
-        }
-    }
-
-    nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        guard newHeading.headingAccuracy >= 0 else { return }
-        let hdg = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        Task { @MainActor in
-            self.headingDegrees = hdg
         }
     }
 }
@@ -115,7 +108,7 @@ public final class VietnameseVoiceGuide {
     private init() {
         try? AVAudioSession.sharedInstance().setCategory(
             .playback,
-            mode: .voicePrompt,
+            mode: .default,
             options: [.duckOthers]
         )
     }

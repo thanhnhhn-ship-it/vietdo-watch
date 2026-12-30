@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreLocation
+import UIKit
 
 /// Bề mặt bản đồ Việt Nam tương tác 60fps bằng SwiftUI Canvas + Digital Crown Zoom + kéo thả tự do.
 public struct WatchMapCanvasView: View {

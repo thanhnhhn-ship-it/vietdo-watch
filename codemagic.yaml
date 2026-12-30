@@ -13,6 +13,7 @@ workflows:
 
       - name: 2. Biên dịch Archive arm64 (iPhone + Embedded Apple Watch App)
         script: |
+          set -o pipefail
           xcodebuild archive \
             -project VietDoWatch.xcodeproj \
             -scheme VNMapCompanion \
@@ -22,7 +23,12 @@ workflows:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            AD_HOC_CODE_SIGNING_ALLOWED=NO
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$CM_BUILD_DIR/xcodebuild.log" || {
+              echo "========== TÓM TẮT LỖI BIÊN DỊCH =========="
+              grep -E "(error:|fatal error:)" "$CM_BUILD_DIR/xcodebuild.log" | head -n 40
+              exit 1
+            }
 
       - name: 3. Kiểm tra Apple Watch App & Đóng gói VietDoWatch-unsigned.ipa
         script: |

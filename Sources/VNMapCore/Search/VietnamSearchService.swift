@@ -88,9 +88,9 @@ public final class VietnamSearchService {
         var results: [VietnamPlace] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             let id = String(sqlite3_column_int64(stmt, 0))
-            let name = String(cString: sqlite3_column_text(stmt, 1))
-            let cat = String(cString: sqlite3_column_text(stmt, 2))
-            let addr = String(cString: sqlite3_column_text(stmt, 3))
+            let name = Self.columnString(stmt, 1)
+            let cat = Self.columnString(stmt, 2)
+            let addr = Self.columnString(stmt, 3)
             let lat = sqlite3_column_double(stmt, 4)
             let lon = sqlite3_column_double(stmt, 5)
             results.append(VietnamPlace(id: "sqlite-\(id)", name: name, category: cat, address: addr, latitude: lat, longitude: lon))
@@ -133,14 +133,19 @@ public final class VietnamSearchService {
         var results: [VietnamPlace] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             let id = String(sqlite3_column_int64(stmt, 0))
-            let name = String(cString: sqlite3_column_text(stmt, 1))
-            let cat = String(cString: sqlite3_column_text(stmt, 2))
-            let addr = String(cString: sqlite3_column_text(stmt, 3))
+            let name = Self.columnString(stmt, 1)
+            let cat = Self.columnString(stmt, 2)
+            let addr = Self.columnString(stmt, 3)
             let lat = sqlite3_column_double(stmt, 4)
             let lon = sqlite3_column_double(stmt, 5)
             results.append(VietnamPlace(id: "near-\(id)", name: name, category: cat, address: addr, latitude: lat, longitude: lon))
         }
         return results
+    }
+
+    private static func columnString(_ stmt: OpaquePointer?, _ index: Int32) -> String {
+        guard let cStr = sqlite3_column_text(stmt, index) else { return "" }
+        return String(cString: cStr)
     }
 
     // MARK: - Online Vietnam Fallback (Nominatim)

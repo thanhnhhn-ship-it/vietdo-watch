@@ -59,7 +59,7 @@ public final class WatchSyncService: NSObject, ObservableObject {
         lastSyncMessage = "Đang đẩy gói \(packId) sang Apple Watch qua Wi-Fi..."
     }
 
-    public static func sha256Hex(of fileURL: URL) -> String? {
+    nonisolated public static func sha256Hex(of fileURL: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()

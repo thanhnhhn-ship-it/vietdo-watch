@@ -148,8 +148,9 @@ struct WatchRootView: View {
         }
         .onAppear {
             locationManager.requestPermissionAndStart()
-            syncService.onOfflinePackInstalled = { [weak tileProvider] in
-                tileProvider?.reloadOfflinePacks()
+            let provider = tileProvider
+            syncService.onOfflinePackInstalled = { [weak provider] in
+                provider?.reloadOfflinePacks()
             }
         }
         .onChange(of: syncService.receivedDestination) { _, newPlace in

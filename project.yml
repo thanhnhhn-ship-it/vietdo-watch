@@ -48,7 +48,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         OTHER_LDFLAGS:
           - "-lsqlite3"
-          - "-lz"
     dependencies:
       - target: VNMapWatchApp
         embed: true
@@ -85,7 +84,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         OTHER_LDFLAGS:
           - "-lsqlite3"
-          - "-lz"
 
 schemes:
   VNMapWatchApp:
