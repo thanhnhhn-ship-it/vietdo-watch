@@ -2,15 +2,10 @@ name: Build VietDoWatch (iOS + watchOS)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - 'Sources/**'
-      - 'project.yml'
 
 jobs:
   build-watchos:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
