@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "TP. Hồ Chí Minh" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[106.35, 10.35], [107.05, 10.35], [107.05, 11.18], [106.35, 11.18], [106.35, 10.35]]]
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Miền Bắc Việt Nam" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[102.0, 19.6], [108.5, 19.6], [108.5, 23.5], [102.0, 23.5], [102.0, 19.6]]]
+      }
+    }
+  ]
+}

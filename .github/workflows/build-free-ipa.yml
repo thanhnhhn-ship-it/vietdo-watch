@@ -1,0 +1,64 @@
+name: Build VietDoWatch IPA (Miễn phí $0 — Không cần Mac / Secrets)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Sources/**'
+      - 'project.yml'
+
+jobs:
+  build-unsigned-ipa:
+    name: Build VietDoWatch-unsigned.ipa (iPhone + Apple Watch arm64)
+    runs-on: macos-15
+
+    steps:
+      - name: 1. Tải mã nguồn VietDoWatch
+        uses: actions/checkout@v4
+
+      - name: 2. Cài đặt XcodeGen & sinh VietDoWatch.xcodeproj
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: 3. Biên dịch Archive arm64 (iPhone Companion + Embedded Apple Watch App)
+        run: |
+          xcodebuild archive \
+            -project VietDoWatch.xcodeproj \
+            -scheme VNMapCompanion \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$PWD/build/VietDoWatch.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+      - name: 4. Kiểm tra nhị phân Apple Watch & Đóng gói VietDoWatch-unsigned.ipa
+        run: |
+          APP_PATH="$PWD/build/VietDoWatch.xcarchive/Products/Applications/VNMapCompanion.app"
+          WATCH_APP_PATH="$APP_PATH/Watch/VNMapWatchApp.app"
+
+          if [ ! -d "$WATCH_APP_PATH" ]; then
+            echo "::error::Không tìm thấy VNMapWatchApp.app nhúng bên trong VNMapCompanion.app/Watch/"
+            exit 1
+          fi
+
+          echo "Kiểm tra kiến trúc phần cứng thực (arm64):"
+          lipo -info "$APP_PATH/VNMapCompanion" || file "$APP_PATH/VNMapCompanion"
+          lipo -info "$WATCH_APP_PATH/VNMapWatchApp" || file "$WATCH_APP_PATH/VNMapWatchApp"
+
+          mkdir -p "$PWD/build/ipa/Payload"
+          cp -R "$APP_PATH" "$PWD/build/ipa/Payload/"
+          cd "$PWD/build/ipa"
+          zip -r -y "$PWD/../VietDoWatch-unsigned.ipa" Payload
+
+          ls -lh "$PWD/../VietDoWatch-unsigned.ipa"
+
+      - name: 5. Xuất tệp VietDoWatch-unsigned.ipa để tải về Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: VietDoWatch-unsigned-ipa
+          path: build/VietDoWatch-unsigned.ipa
+          retention-days: 30

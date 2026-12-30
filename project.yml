@@ -1,0 +1,104 @@
+name: VietDoWatch
+options:
+  bundleIdPrefix: com.vietdowatch
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+targets:
+  VNMapCompanion:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources/VNMapCore
+      - path: Sources/VNMapCompanion
+    info:
+      path: Configs/iOS-Info.plist
+      properties:
+        CFBundleDisplayName: ViệtĐồ Watch
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSLocationWhenInUseUsageDescription: "ViệtĐồ cần vị trí của bạn để hiển thị bản đồ Việt Nam và dẫn đường chính xác."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "ViệtĐồ cần truy cập vị trí nền để tiếp tục dẫn đường ngay cả khi tắt màn hình."
+        UIBackgroundModes:
+          - location
+          - audio
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vietdowatch.app
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS:
+          - "-lsqlite3"
+          - "-lz"
+    dependencies:
+      - target: VNMapWatchApp
+        embed: true
+
+  VNMapWatchApp:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Sources/VNMapCore
+      - path: Sources/VNMapWatchApp
+    info:
+      path: Configs/watchOS-Info.plist
+      properties:
+        CFBundleDisplayName: ViệtĐồ
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.vietdowatch.app
+        WKRunsIndependentlyOfCompanionApp: true
+        NSLocationWhenInUseUsageDescription: "ViệtĐồ cần GPS trên Apple Watch để định vị và dẫn đường bản đồ Việt Nam."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "ViệtĐồ cần GPS chạy nền để rung báo rẽ và đọc chỉ đường khi bạn hạ cổ tay lái xe."
+        UIBackgroundModes:
+          - location
+          - audio
+        WKBackgroundModes:
+          - workout-processing
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vietdowatch.app.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS:
+          - "-lsqlite3"
+          - "-lz"
+
+schemes:
+  VNMapWatchApp:
+    build:
+      targets:
+        VNMapWatchApp: all
+        VNMapCompanion: all
+    run:
+      config: Debug
+  VNMapCompanion:
+    build:
+      targets:
+        VNMapCompanion: all
+        VNMapWatchApp: all
+    run:
+      config: Debug

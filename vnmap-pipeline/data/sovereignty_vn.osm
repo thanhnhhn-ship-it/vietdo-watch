@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="VietDoWatch Sovereignty Overlay">
+  <node id="-100001" visible="true" version="1" lat="16.5333" lon="111.6167">
+    <tag k="place" v="archipelago"/>
+    <tag k="name" v="Quần đảo Hoàng Sa (Việt Nam)"/>
+    <tag k="name:vi" v="Quần đảo Hoàng Sa (Việt Nam)"/>
+    <tag k="addr:city" v="TP. Đà Nẵng"/>
+  </node>
+  <node id="-100002" visible="true" version="1" lat="9.9000" lon="114.2000">
+    <tag k="place" v="archipelago"/>
+    <tag k="name" v="Quần đảo Trường Sa (Việt Nam)"/>
+    <tag k="name:vi" v="Quần đảo Trường Sa (Việt Nam)"/>
+    <tag k="addr:city" v="Tỉnh Khánh Hòa"/>
+  </node>
+  <node id="-100003" visible="true" version="1" lat="13.8000" lon="112.9000">
+    <tag k="place" v="sea"/>
+    <tag k="name" v="Biển Đông"/>
+    <tag k="name:vi" v="Biển Đông"/>
+  </node>
+</osm>

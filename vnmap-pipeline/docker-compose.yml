@@ -1,0 +1,16 @@
+services:
+  valhalla-vietnam:
+    image: ghcr.io/gis-ops/docker-valhalla/valhalla:latest
+    container_name: vietdo-valhalla-vn
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./work:/custom_files
+    environment:
+      - tile_urls=https://download.geofabrik.de/asia/vietnam-latest.osm.pbf
+      - use_tiles_ignore_pbf=True
+      - build_elevation=False
+      - build_admins=True
+      - build_time_zones=True
+      - serve_tiles=True
+    restart: unless-stopped

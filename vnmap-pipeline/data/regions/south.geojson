@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Miền Nam Việt Nam" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[103.0, 8.0], [109.5, 8.0], [109.5, 12.6], [103.0, 12.6], [103.0, 8.0]]]
+      }
+    }
+  ]
+}

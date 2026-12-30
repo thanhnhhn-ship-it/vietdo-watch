@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "TP. Hà Nội" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[105.25, 20.55], [106.05, 20.55], [106.05, 21.40], [105.25, 21.40], [105.25, 20.55]]]
+      }
+    }
+  ]
+}

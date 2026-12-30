@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Miền Trung, Tây Nguyên & Hoàng Sa - Trường Sa" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[103.5, 8.0], [118.0, 8.0], [118.0, 19.8], [103.5, 19.8], [103.5, 8.0]]]
+      }
+    }
+  ]
+}

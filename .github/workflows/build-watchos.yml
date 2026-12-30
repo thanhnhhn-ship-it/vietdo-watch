@@ -1,0 +1,41 @@
+name: Build VietDoWatch (iOS + watchOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Sources/**'
+      - 'project.yml'
+
+jobs:
+  build-watchos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài đặt XcodeGen
+        run: brew install xcodegen
+
+      - name: Tạo tệp dự án VietDoWatch.xcodeproj
+        run: xcodegen generate
+
+      - name: Biên dịch kiểm tra target watchOS (Simulator)
+        run: |
+          xcodebuild \
+            -project VietDoWatch.xcodeproj \
+            -scheme VNMapWatchApp \
+            -destination 'generic/platform=watchOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Biên dịch kiểm tra target iOS Companion + Watch Embed
+        run: |
+          xcodebuild \
+            -project VietDoWatch.xcodeproj \
+            -scheme VNMapCompanion \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build

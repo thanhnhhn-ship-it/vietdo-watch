@@ -1,0 +1,121 @@
+name: Deploy VietDoWatch to TestFlight (No Mac Required)
+
+on:
+  workflow_dispatch:
+    inputs:
+      marketing_version:
+        description: 'Số phiên bản phát hành (VD: 1.0.0)'
+        required: false
+        default: '1.0.0'
+
+jobs:
+  deploy-testflight:
+    name: Build, Sign & Upload to TestFlight (iPhone + Apple Watch)
+    runs-on: macos-15
+
+    steps:
+      - name: 1. Tải mã nguồn VietDoWatch
+        uses: actions/checkout@v4
+
+      - name: 2. Kiểm tra đủ 5 GitHub Secrets bắt buộc
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID_IOS: ${{ secrets.BUNDLE_ID_IOS }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          for var in APPLE_TEAM_ID BUNDLE_ID_IOS ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Thiếu GitHub Secret: $var. Vui lòng xem HUONG_DAN_CAI_TESTFLIGHT_TU_WINDOWS.md"
+              exit 1
+            fi
+          done
+          echo "Đã xác nhận đủ 5 GitHub Secrets."
+
+      - name: 3. Cài XcodeGen & cấu hình Team ID / Bundle ID động
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID_IOS: ${{ secrets.BUNDLE_ID_IOS }}
+          MARKETING_VER: ${{ github.event.inputs.marketing_version || '1.0.0' }}
+          BUILD_NUM: ${{ github.run_number }}
+        run: |
+          brew install xcodegen
+
+          # Cập nhật Team ID, Bundle ID (iPhone + Watch) và Build Number tự động tăng
+          python3 - <<'PY'
+          import os, re
+          team = os.environ["APPLE_TEAM_ID"].strip()
+          ios_bid = os.environ["BUNDLE_ID_IOS"].strip()
+          watch_bid = f"{ios_bid}.watchkitapp"
+          ver = os.environ["MARKETING_VER"].strip()
+          build = os.environ["BUILD_NUM"].strip()
+
+          with open("project.yml", "r", encoding="utf-8") as f:
+              text = f.read()
+
+          text = re.sub(r'DEVELOPMENT_TEAM:\s*".*?"', f'DEVELOPMENT_TEAM: "{team}"', text)
+          text = re.sub(r'MARKETING_VERSION:\s*".*?"', f'MARKETING_VERSION: "{ver}"', text)
+          text = re.sub(r'CURRENT_PROJECT_VERSION:\s*".*?"', f'CURRENT_PROJECT_VERSION: "{build}"', text)
+          text = text.replace("com.vietdowatch.app.watchkitapp", watch_bid)
+          text = text.replace("com.vietdowatch.app", ios_bid)
+
+          with open("project.yml", "w", encoding="utf-8") as f:
+              f.write(text)
+
+          with open("Configs/ExportOptions.plist", "r", encoding="utf-8") as f:
+              plist = f.read().replace("__APPLE_TEAM_ID__", team)
+          with open("Configs/ExportOptions.plist", "w", encoding="utf-8") as f:
+              f.write(plist)
+          print(f"Configured iOS={ios_bid}, Watch={watch_bid}, Team={team}, Build={ver} ({build})")
+          PY
+
+          xcodegen generate
+
+      - name: 4. Lưu khóa App Store Connect API (.p8) tạm thời trên runner
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf "%s\n" "$ASC_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: 5. Biên dịch & Đóng gói Archive (iPhone Companion + Embedded Apple Watch App)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          xcodebuild archive \
+            -project VietDoWatch.xcodeproj \
+            -scheme VNMapCompanion \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$PWD/build/VietDoWatch.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+          echo "Kiểm tra ứng dụng Apple Watch đã được nhúng bên trong Archive:"
+          ls -la "$PWD/build/VietDoWatch.xcarchive/Products/Applications/VNMapCompanion.app/Watch/"
+
+      - name: 6. Ký Cloud Signing & Đẩy trực tiếp lên Apple TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          xcodebuild -exportArchive \
+            -archivePath "$PWD/build/VietDoWatch.xcarchive" \
+            -exportPath "$PWD/build/export" \
+            -exportOptionsPlist "$PWD/Configs/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: 7. Dọn dẹp khóa bí mật sau khi hoàn tất
+        if: always()
+        run: rm -rf "$HOME/.appstoreconnect/private_keys"
