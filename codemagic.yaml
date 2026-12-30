@@ -1,0 +1,46 @@
+workflows:
+  vietdo-watch-free-ipa:
+    name: Build VietDoWatch IPA (Miễn phí Mac mini M2)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: 1. Cài đặt XcodeGen & sinh VietDoWatch.xcodeproj
+        script: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: 2. Biên dịch Archive arm64 (iPhone + Embedded Apple Watch App)
+        script: |
+          xcodebuild archive \
+            -project VietDoWatch.xcodeproj \
+            -scheme VNMapCompanion \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$CM_BUILD_DIR/build/VietDoWatch.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+      - name: 3. Kiểm tra Apple Watch App & Đóng gói VietDoWatch-unsigned.ipa
+        script: |
+          APP_PATH="$CM_BUILD_DIR/build/VietDoWatch.xcarchive/Products/Applications/VNMapCompanion.app"
+          WATCH_APP_PATH="$APP_PATH/Watch/VNMapWatchApp.app"
+
+          if [ ! -d "$WATCH_APP_PATH" ]; then
+            echo "Lỗi: Không tìm thấy VNMapWatchApp.app nhúng bên trong!"
+            exit 1
+          fi
+
+          lipo -info "$APP_PATH/VNMapCompanion" || file "$APP_PATH/VNMapCompanion"
+          lipo -info "$WATCH_APP_PATH/VNMapWatchApp" || file "$WATCH_APP_PATH/VNMapWatchApp"
+
+          mkdir -p "$CM_BUILD_DIR/build/ipa/Payload"
+          cp -R "$APP_PATH" "$CM_BUILD_DIR/build/ipa/Payload/"
+          cd "$CM_BUILD_DIR/build/ipa"
+          zip -r -y "$CM_BUILD_DIR/build/VietDoWatch-unsigned.ipa" Payload
+          ls -lh "$CM_BUILD_DIR/build/VietDoWatch-unsigned.ipa"
+    artifacts:
+      - build/VietDoWatch-unsigned.ipa
