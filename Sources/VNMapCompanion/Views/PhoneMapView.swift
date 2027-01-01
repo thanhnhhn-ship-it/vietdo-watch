@@ -24,6 +24,7 @@ struct PhoneMapView: View {
     @State private var searchText: String = ""
     @State private var isSearchFocused: Bool = false
     @State private var autocompleteSuggestions: [GooglePlaceSuggestion] = []
+    @State private var vnSuggestions: [VietnamSearchService.AddressSuggestion] = []
     @State private var searchSessionToken: String = UUID().uuidString
     @State private var searchDebounceTask: Task<Void, Never>?
     @State private var isSearching: Bool = false
@@ -565,6 +566,53 @@ struct PhoneMapView: View {
                     }
                 }
 
+                // Gợi ý tức thì địa chỉ Việt Nam chính xác đến số nhà (miễn phí, không cần API Key)
+                if !vnSuggestions.isEmpty {
+                    Text("Gợi ý địa chỉ đến chính xác (\(vnSuggestions.count))")
+                        .font(.caption2.bold())
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .padding(.bottom, 4)
+
+                    ForEach(vnSuggestions) { item in
+                        Button {
+                            selectVietnamSuggestion(item)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "mappin.and.ellipse")
+                                    .foregroundColor(item.isExactAddress ? .green : .red)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(item.primaryText)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.primary)
+                                            .lineLimit(1)
+                                        if item.isExactAddress {
+                                            Text("Số nhà")
+                                                .font(.caption2.bold())
+                                                .foregroundColor(.green)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(Color.green.opacity(0.14), in: Capsule())
+                                        }
+                                    }
+                                    if !item.secondaryText.isEmpty {
+                                        Text(item.secondaryText)
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                        }
+                        Divider().padding(.leading, 40)
+                    }
+                }
+
                 // Gần đây & Địa điểm nổi bật khi ô tìm kiếm trống hoặc kết quả cục bộ
                 let displayedPlaces: [VietnamPlace] = {
                     if !searchResultPlaces.isEmpty {
@@ -1013,15 +1061,16 @@ struct PhoneMapView: View {
     private func scheduleAutocomplete(for input: String) {
         searchDebounceTask?.cancel()
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        guard trimmed.count >= 2 else {
             autocompleteSuggestions = []
+            vnSuggestions = []
             searchResultPlaces = []
             return
         }
 
-        // Debounce >= 300ms cho Places API (New) Autocomplete với sessionToken
+        // Debounce nhanh cho gợi ý tức thì trên mọi chế độ bản đồ
         searchDebounceTask = Task {
-            try? await Task.sleep(nanoseconds: 320_000_000)
+            try? await Task.sleep(nanoseconds: 220_000_000)
             guard !Task.isCancelled else { return }
 
             let apiKey = settingsStore.effectiveGoogleMapsAPIKey
@@ -1035,8 +1084,12 @@ struct PhoneMapView: View {
                         apiKey: apiKey
                     )
                     guard !Task.isCancelled else { return }
-                    autocompleteSuggestions = suggestions
-                    apiAlertMessage = nil
+                    if !suggestions.isEmpty {
+                        autocompleteSuggestions = suggestions
+                        vnSuggestions = []
+                        apiAlertMessage = nil
+                        return
+                    }
                 } catch let err as GoogleMapsAPIError {
                     guard !Task.isCancelled else { return }
                     autocompleteSuggestions = []
@@ -1047,6 +1100,38 @@ struct PhoneMapView: View {
                 }
             } else {
                 autocompleteSuggestions = []
+            }
+
+            let instantHits = await VietnamSearchService.shared.suggestVietnamAddresses(
+                input: trimmed,
+                near: location.currentCoordinate
+            )
+            guard !Task.isCancelled else { return }
+            vnSuggestions = instantHits
+        }
+    }
+
+    private func selectVietnamSuggestion(_ suggestion: VietnamSearchService.AddressSuggestion) {
+        isSearchFocused = false
+        dismissKeyboard()
+        isSearching = true
+        searchText = suggestion.fullText
+
+        Task {
+            let hits = await VietnamSearchService.shared.resolveVietnamAddress(
+                text: suggestion.fullText,
+                magicKey: suggestion.magicKey,
+                near: location.currentCoordinate
+            )
+            isSearching = false
+            vnSuggestions = []
+            if let best = hits.first {
+                searchResultPlaces = hits
+                searchText = best.address.isEmpty ? best.name : best.address
+                selectPlaceAndComputeRoute(best)
+                moveCamera(to: best.coordinate, zoom: 17.0)
+            } else {
+                showToast("Không định vị được tọa độ địa chỉ này")
             }
         }
     }
@@ -1070,6 +1155,7 @@ struct PhoneMapView: View {
                 searchText = place.name
                 autocompleteSuggestions = []
                 selectPlaceAndComputeRoute(place)
+                moveCamera(to: place.coordinate, zoom: 17.0)
             } catch let err as GoogleMapsAPIError {
                 isSearching = false
                 apiAlertMessage = err.localizedDescription
@@ -1101,6 +1187,7 @@ struct PhoneMapView: View {
                     apiAlertMessage = nil
                     if let first = hits.first {
                         selectPlaceAndComputeRoute(first)
+                        moveCamera(to: first.coordinate, zoom: 17.0)
                     } else {
                         showToast("Không tìm thấy địa điểm khớp từ khóa")
                     }
@@ -1111,6 +1198,19 @@ struct PhoneMapView: View {
                 } catch {
                     apiAlertMessage = "Lỗi tìm kiếm Google Places: \(error.localizedDescription)"
                 }
+            }
+
+            let exactHits = await VietnamSearchService.shared.resolveVietnamAddress(
+                text: trimmed,
+                near: location.currentCoordinate
+            )
+            if let best = exactHits.first {
+                searchResultPlaces = exactHits
+                vnSuggestions = []
+                selectPlaceAndComputeRoute(best)
+                moveCamera(to: best.coordinate, zoom: 17.0)
+                isSearching = false
+                return
             }
 
             let hits = await VietnamSearchService.shared.search(query: trimmed, near: location.currentCoordinate)

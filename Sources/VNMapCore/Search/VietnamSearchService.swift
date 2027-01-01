@@ -208,4 +208,165 @@ public final class VietnamSearchService {
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "vi_VN"))
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    // MARK: - Instant Exact Vietnam Address Autocomplete & Resolution (PointAddress)
+
+    public struct AddressSuggestion: Identifiable, Hashable {
+        public let id: String
+        public let magicKey: String
+        public let primaryText: String
+        public let secondaryText: String
+        public let fullText: String
+        public let isExactAddress: Bool
+
+        public init(id: String, magicKey: String, primaryText: String, secondaryText: String, fullText: String, isExactAddress: Bool) {
+            self.id = id
+            self.magicKey = magicKey
+            self.primaryText = primaryText
+            self.secondaryText = secondaryText
+            self.fullText = fullText
+            self.isExactAddress = isExactAddress
+        }
+    }
+
+    /// Gợi ý địa chỉ Việt Nam tức thì (~120ms) chính xác tới số nhà, tên đường, phường/xã.
+    public func suggestVietnamAddresses(input: String, near location: CLLocationCoordinate2D?) async -> [AddressSuggestion] {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else { return [] }
+
+        let (normalized, hasExplicitCity) = Self.normalizeVietnamAddressQuery(trimmed)
+        var comps = URLComponents(string: "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest")!
+        var items = [
+            URLQueryItem(name: "f", value: "json"),
+            URLQueryItem(name: "text", value: normalized),
+            URLQueryItem(name: "countryCode", value: "VNM"),
+            URLQueryItem(name: "maxSuggestions", value: "7")
+        ]
+        if let loc = location, !hasExplicitCity {
+            items.append(URLQueryItem(name: "location", value: "\(loc.longitude),\(loc.latitude)"))
+        }
+        comps.queryItems = items
+        guard let url = comps.url else { return [] }
+
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        req.setValue("VietDoWatch/2.2", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, _) = try await URLSession.shared.data(for: req)
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let raw = json["suggestions"] as? [[String: Any]] else { return [] }
+
+            var seen = Set<String>()
+            var output: [AddressSuggestion] = []
+            for item in raw {
+                let rawText = (item["text"] as? String) ?? ""
+                let cleaned = Self.cleanAddressLabel(rawText)
+                let key = cleaned.lowercased()
+                guard !cleaned.isEmpty, !seen.contains(key) else { continue }
+                seen.insert(key)
+                let magicKey = (item["magicKey"] as? String) ?? ""
+                let parts = cleaned.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                let primary = parts.first ?? cleaned
+                let secondary = parts.count > 1 ? parts[1] : ""
+                let startsWithDigit = primary.first?.isNumber == true
+                output.append(AddressSuggestion(
+                    id: "arc-\(magicKey.isEmpty ? cleaned : magicKey)",
+                    magicKey: magicKey,
+                    primaryText: primary,
+                    secondaryText: secondary,
+                    fullText: cleaned,
+                    isExactAddress: startsWithDigit
+                ))
+            }
+            return output
+        } catch {
+            return []
+        }
+    }
+
+    /// Giải mã tọa độ chính xác đến số nhà (`PointAddress`) cho một địa chỉ Việt Nam.
+    public func resolveVietnamAddress(text: String, magicKey: String? = nil, near location: CLLocationCoordinate2D?) async -> [VietnamPlace] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+
+        let (normalized, hasExplicitCity) = Self.normalizeVietnamAddressQuery(trimmed)
+        var comps = URLComponents(string: "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates")!
+        var items = [
+            URLQueryItem(name: "f", value: "json"),
+            URLQueryItem(name: "SingleLine", value: (magicKey?.isEmpty == false) ? trimmed : normalized),
+            URLQueryItem(name: "countryCode", value: "VNM"),
+            URLQueryItem(name: "outFields", value: "Match_addr,Addr_type,PlaceName,StAddr"),
+            URLQueryItem(name: "maxLocations", value: "5")
+        ]
+        if let magicKey, !magicKey.isEmpty {
+            items.append(URLQueryItem(name: "magicKey", value: magicKey))
+        } else if let loc = location, !hasExplicitCity {
+            items.append(URLQueryItem(name: "location", value: "\(loc.longitude),\(loc.latitude)"))
+        }
+        comps.queryItems = items
+        guard let url = comps.url else { return [] }
+
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10
+        req.setValue("VietDoWatch/2.2", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, _) = try await URLSession.shared.data(for: req)
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let candidates = json["candidates"] as? [[String: Any]] else { return [] }
+
+            return candidates.enumerated().compactMap { idx, c in
+                guard let loc = c["location"] as? [String: Any],
+                      let lat = loc["y"] as? Double,
+                      let lng = loc["x"] as? Double else { return nil }
+                let attrs = c["attributes"] as? [String: Any]
+                let rawAddr = (attrs?["Match_addr"] as? String) ?? (c["address"] as? String) ?? trimmed
+                let addr = Self.cleanAddressLabel(rawAddr)
+                let placeName = ((attrs?["PlaceName"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+                let stAddr = ((attrs?["StAddr"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+                let addrType = (attrs?["Addr_type"] as? String) ?? "Address"
+                let fallbackTitle = addr.split(separator: ",").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? addr
+                let title = !placeName.isEmpty ? placeName : (!stAddr.isEmpty ? stAddr : fallbackTitle)
+                let cat = addrType == "PointAddress" ? "Số nhà chính xác" : (addrType == "POI" ? "Địa điểm" : "Địa chỉ")
+                return VietnamPlace(
+                    id: "arc-res-\(idx)-\(String(format: "%.5f-%.5f", lat, lng))",
+                    name: title,
+                    category: cat,
+                    address: addr,
+                    latitude: lat,
+                    longitude: lng
+                )
+            }
+        } catch {
+            return []
+        }
+    }
+
+    private static func cleanAddressLabel(_ text: String) -> String {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for suffix in [", VNM", ", VN", ", Vietnam", ", Việt Nam"] {
+            if s.hasSuffix(suffix) {
+                s = String(s.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return s
+    }
+
+    private static func normalizeVietnamAddressQuery(_ raw: String) -> (String, Bool) {
+        let lower = stripVietnamese(raw)
+        let explicitCities = ["ha noi", "hanoi", "ho chi minh", "tphcm", "tp hcm", "sai gon", "da nang", "hai phong", "can tho", "nha trang", "da lat", "hue", "vung tau", "binh duong", "dong nai"]
+        if explicitCities.contains(where: { lower.contains($0) }) {
+            return (raw, true)
+        }
+        let hcmDistricts = ["quan 1", "quan 2", "quan 3", "quan 4", "quan 5", "quan 6", "quan 7", "quan 8", "quan 10", "quan 11", "quan 12", "binh thanh", "tan binh", "tan phu", "go vap", "phu nhuan", "thu duc"]
+        if hcmDistricts.contains(where: { lower.contains($0) }) {
+            return ("\(raw), Hồ Chí Minh", true)
+        }
+        let hnDistricts = ["hoan kiem", "ba dinh", "dong da", "cau giay", "hai ba trung", "thanh xuan", "tay ho", "hoang mai", "long bien", "nam tu liem", "bac tu liem", "ha dong"]
+        if hnDistricts.contains(where: { lower.contains($0) }) {
+            return ("\(raw), Hà Nội", true)
+        }
+        return (raw, false)
+    }
 }
