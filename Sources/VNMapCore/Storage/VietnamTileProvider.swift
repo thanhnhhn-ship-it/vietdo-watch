@@ -192,8 +192,8 @@ public final class VietnamTileProvider: ObservableObject {
             ].compactMap { $0 }
         case .satellite:
             return [
-                URL(string: "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/12718/\(z)/\(y)/\(x)"),
-                URL(string: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/\(z)/\(y)/\(x)")
+                URL(string: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/\(z)/\(y)/\(x)"),
+                URL(string: "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/12718/\(z)/\(y)/\(x)")
             ].compactMap { $0 }
         }
     }
