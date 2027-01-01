@@ -15,6 +15,7 @@ struct PhoneSettingsView: View {
     @ObservedObject var sync: WatchSyncService
     @ObservedObject var location: PhoneLocationManager
     @ObservedObject var sdkManager: GoogleMapsSDKManager
+    @ObservedObject private var updater = AppUpdateService.shared
 
     @State private var apiKeyDraft: String = ""
     @State private var mapIDDraft: String = ""
@@ -32,6 +33,86 @@ struct PhoneSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // 0. Cập nhật ứng dụng trực tiếp trên iPhone (Miễn phí $0, không cần cắm PC qua SideStore)
+                Section {
+                    HStack {
+                        Label("Phiên bản đang cài", systemImage: updater.hasUpdateAvailable ? "arrow.down.circle.fill" : "checkmark.circle.fill")
+                            .foregroundColor(updater.hasUpdateAvailable ? .green : .blue)
+                        Spacer()
+                        Text("v\(updater.currentVersion) (Build \(updater.currentBuild))")
+                            .font(.caption.bold())
+                            .foregroundColor(.secondary)
+                    }
+
+                    Text(updater.statusMessage)
+                        .font(.caption)
+                        .foregroundColor(updater.hasUpdateAvailable ? .green : .secondary)
+
+                    if let rel = updater.latestRelease, !rel.releaseNotes.isEmpty {
+                        Text(rel.releaseNotes)
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                            .lineLimit(5)
+                    }
+
+                    HStack(spacing: 10) {
+                        Button {
+                            PhoneHaptics.light()
+                            Task { await updater.checkForUpdates(silent: false) }
+                        } label: {
+                            if updater.isChecking {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Label("Kiểm tra mới", systemImage: "arrow.clockwise")
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(updater.isChecking)
+
+                        Button {
+                            PhoneHaptics.success()
+                            updater.openInstallInSideStore()
+                        } label: {
+                            Label(updater.hasUpdateAvailable ? "Cập nhật ngay" : "Cài lại qua SideStore", systemImage: "iphone.and.arrow.forward")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
+                    }
+
+                    Button {
+                        PhoneHaptics.light()
+                        updater.openAddSourceInSideStore()
+                    } label: {
+                        Label(
+                            updater.isSideStoreInstalled ? "Thêm nguồn ViệtĐồ vào SideStore (1 chạm)" : "Cài SideStore miễn phí để cập nhật không cần PC",
+                            systemImage: "plus.app.fill"
+                        )
+                        .font(.caption.weight(.semibold))
+                    }
+
+                    HStack(spacing: 12) {
+                        Button {
+                            PhoneHaptics.light()
+                            updater.copySideStoreSourceURL()
+                        } label: {
+                            Label("Copy link nguồn SideStore", systemImage: "doc.on.doc")
+                                .font(.caption)
+                        }
+                        Spacer()
+                        Link(destination: AppUpdateService.githubReleasesPageURL) {
+                            Label("Mở GitHub Releases", systemImage: "arrow.up.right.square")
+                                .font(.caption)
+                        }
+                    }
+                } header: {
+                    Text("Cập nhật Ứng dụng trên iPhone (Miễn phí • Không cần PC)")
+                } footer: {
+                    Text("Cài SideStore 1 lần duy nhất từ PC, sau đó thêm nguồn ViệtĐồ. Mỗi khi có phiên bản mới, chỉ cần bấm 'Cập nhật ngay' trên iPhone (không cần cắm cáp, hỗ trợ Apple ID miễn phí).")
+                }
+
                 // 1. Cấu hình Google Maps Platform
                 Section {
                     HStack {

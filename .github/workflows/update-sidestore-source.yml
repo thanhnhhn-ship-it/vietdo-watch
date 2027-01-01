@@ -1,0 +1,80 @@
+name: Cập nhật nguồn SideStore OTA (Miễn phí - Chạy tức thì trên Linux)
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-sidestore-json:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cập nhật sidestore-source.json từ GitHub Release mới nhất
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, pathlib, re, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/releases/latest",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "User-Agent": "VietDoWatch-SideStore-Updater",
+              },
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              rel = json.loads(resp.read().decode())
+
+          assets = rel.get("assets", [])
+          ipa = next((a for a in assets if a.get("name", "").lower().endswith(".ipa")), None)
+          if not ipa:
+              print("Không tìm thấy tệp .ipa trong Release mới nhất — bỏ qua.")
+              raise SystemExit(0)
+
+          raw_tag = rel.get("tag_name", "v2.1.0").lstrip("vV").strip()
+          m_ver = re.match(r"(\d+(?:\.\d+)*)", raw_tag)
+          version = m_ver.group(1) if m_ver else "2.1.0"
+          m_build = re.search(r"(?:build|[+.-])(\d+)$", raw_tag, re.IGNORECASE)
+          build_ver = m_build.group(1) if m_build else str(rel.get("id", 3))
+
+          src_path = pathlib.Path("sidestore-source.json")
+          source = json.loads(src_path.read_text(encoding="utf-8"))
+          app = source["apps"][0]
+
+          entry = {
+              "version": version,
+              "buildVersion": build_ver,
+              "date": rel.get("published_at") or rel.get("created_at"),
+              "localizedDescription": (rel.get("body") or f"Phiên bản {version} cho iPhone & Apple Watch.").strip(),
+              "downloadURL": ipa["browser_download_url"],
+              "size": int(ipa.get("size", 18000000)),
+              "minOSVersion": "17.0",
+          }
+
+          existing = [v for v in app.get("versions", []) if not (v.get("version") == version and v.get("buildVersion") == build_ver)]
+          app["versions"] = [entry] + existing[:9]
+
+          src_path.write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(f"Đã cập nhật sidestore-source.json -> v{version} (Build {build_ver}), size={entry['size']}")
+          EOF
+
+      - name: Commit & Push sidestore-source.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet sidestore-source.json; then
+            echo "Không có thay đổi."
+          else
+            git add sidestore-source.json
+            git commit -m "Update SideStore OTA source JSON from latest Release"
+            git push
+          fi

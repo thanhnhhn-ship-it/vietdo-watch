@@ -1,0 +1,42 @@
+{
+  "name": "ViệtĐồ G-Nav Official Source",
+  "subtitle": "Cập nhật miễn phí không cần PC cho iPhone & Apple Watch",
+  "description": "Nguồn SideStore / AltStore chính thức của ViệtĐồ G-Nav (Phạm Ngọc Thanh — Agribank). Thêm nguồn 1 lần để cập nhật trực tiếp trên iPhone mà không cần cắm cáp vào máy tính.",
+  "iconURL": "https://raw.githubusercontent.com/thanhnhhn-ship-it/vietdo-watch/main/Sources/VNMapCompanion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+  "website": "https://github.com/thanhnhhn-ship-it/vietdo-watch",
+  "tintColor": "#16A34A",
+  "featuredApps": [
+    "com.vietdowatch.app"
+  ],
+  "apps": [
+    {
+      "name": "ViệtĐồ Watch",
+      "bundleIdentifier": "com.vietdowatch.app",
+      "developerName": "Phạm Ngọc Thanh — Agribank",
+      "subtitle": "Bản đồ thông minh Google Maps & Dẫn đường Apple Watch",
+      "localizedDescription": "Ứng dụng bản đồ Việt Nam toàn màn hình cho iPhone (Google Maps SDK / Apple MapKit / OSM Offline) kết hợp dẫn đường Turn-by-Turn trên Apple Watch, hỗ trợ giọng đọc tiếng Việt, cài đặt chi tiết và đồng bộ hai chiều.",
+      "iconURL": "https://raw.githubusercontent.com/thanhnhhn-ship-it/vietdo-watch/main/Sources/VNMapCompanion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "tintColor": "#16A34A",
+      "category": "navigation",
+      "versions": [
+        {
+          "version": "2.1.0",
+          "buildVersion": "3",
+          "date": "2027-01-01T00:00:00Z",
+          "localizedDescription": "• Tích hợp Google Maps SDK for iOS, Places API (New) & Routes API v2\n• Giao diện bản đồ toàn màn hình trực tiếp trên iPhone\n• Bổ sung hệ thống Cài đặt chi tiết & đồng bộ sang Apple Watch\n• Tích hợp nút cập nhật 1 chạm không cần PC qua SideStore",
+          "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/latest/download/VietDoWatch-unsigned.ipa",
+          "size": 18000000,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocationWhenInUseUsageDescription": "ViệtĐồ cần vị trí của bạn để hiển thị bản đồ Việt Nam và dẫn đường chính xác.",
+          "NSLocationAlwaysAndWhenInUseUsageDescription": "ViệtĐồ cần truy cập vị trí nền để tiếp tục dẫn đường ngay cả khi tắt màn hình."
+        }
+      }
+    }
+  ],
+  "news": []
+}

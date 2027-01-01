@@ -48,5 +48,28 @@ workflows:
           cd "$CM_BUILD_DIR/build/ipa"
           zip -r -y "$CM_BUILD_DIR/build/VietDoWatch-unsigned.ipa" Payload
           ls -lh "$CM_BUILD_DIR/build/VietDoWatch-unsigned.ipa"
+
+      - name: 4. (Tùy chọn) Tự động đăng lên GitHub Releases để cập nhật 1 chạm trên iPhone
+        script: |
+          if [ -z "${GH_RELEASE_TOKEN:-}" ]; then
+            echo "Bỏ qua tự đăng GitHub Releases (chưa đặt biến GH_RELEASE_TOKEN trong Codemagic)."
+            exit 0
+          fi
+          VERSION=$(grep 'MARKETING_VERSION:' project.yml | awk '{print $2}' | tr -d '"')
+          TAG="v${VERSION}-build${PROJECT_BUILD_NUMBER:-1}"
+          IPA_FILE="$CM_BUILD_DIR/build/VietDoWatch-unsigned.ipa"
+          REPO="thanhnhhn-ship-it/vietdo-watch"
+
+          RESPONSE=$(curl -sS -X POST "https://api.github.com/repos/${REPO}/releases" \
+            -H "Authorization: Bearer ${GH_RELEASE_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -d "{\"tag_name\":\"${TAG}\",\"name\":\"ViệtĐồ G-Nav ${TAG}\",\"body\":\"Bản build tự động từ Codemagic cho iPhone & Apple Watch (hỗ trợ cập nhật 1 chạm qua SideStore).\"}")
+
+          UPLOAD_URL=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['upload_url'].split('{')[0])")
+          curl -sS -X POST "${UPLOAD_URL}?name=VietDoWatch-unsigned.ipa" \
+            -H "Authorization: Bearer ${GH_RELEASE_TOKEN}" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @"$IPA_FILE" > /dev/null
+          echo "Đã đăng ${TAG} lên GitHub Releases thành công!"
     artifacts:
       - build/VietDoWatch-unsigned.ipa

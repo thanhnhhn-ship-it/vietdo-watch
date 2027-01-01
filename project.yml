@@ -40,6 +40,9 @@ targets:
         LSApplicationQueriesSchemes:
           - comgooglemaps
           - comgooglemaps-x-callback
+          - sidestore
+          - altstore
+          - trollstore
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

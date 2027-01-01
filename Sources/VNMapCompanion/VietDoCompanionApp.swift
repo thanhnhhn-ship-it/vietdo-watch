@@ -156,6 +156,7 @@ struct CompanionRootView: View {
     @ObservedObject private var settingsStore = AppSettingsStore.shared
     @ObservedObject private var savedStore = SavedPlacesStore.shared
     @ObservedObject private var sdkManager = GoogleMapsSDKManager.shared
+    @ObservedObject private var updater = AppUpdateService.shared
 
     @State private var selectedTab: Int = 0
     @State private var sharedRoute: ComputedRoute?
@@ -198,7 +199,7 @@ struct CompanionRootView: View {
                 }
                 .tag(2)
 
-            // Tab 3: Cài đặt chi tiết ứng dụng
+            // Tab 3: Cài đặt chi tiết ứng dụng & Cập nhật không cần PC
             PhoneSettingsView(
                 settingsStore: settingsStore,
                 savedStore: savedStore,
@@ -210,6 +211,7 @@ struct CompanionRootView: View {
             .tabItem {
                 Label("Cài đặt", systemImage: "gearshape.fill")
             }
+            .badge(updater.hasUpdateAvailable ? "Mới" : nil)
             .tag(3)
         }
         .onAppear {
@@ -217,6 +219,9 @@ struct CompanionRootView: View {
             selectedMode = settingsStore.settings.defaultTravelMode
             if settingsStore.hasGoogleMapsAPIKey {
                 sdkManager.configureIfPossible(apiKey: settingsStore.effectiveGoogleMapsAPIKey)
+            }
+            Task {
+                await updater.checkForUpdates(silent: true)
             }
         }
     }
