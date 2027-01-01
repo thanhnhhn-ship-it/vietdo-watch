@@ -16,6 +16,7 @@ public struct WatchMapCanvasView: View {
     var routePolyline: [RouteCoordinate]
     var destination: VietnamPlace?
     var interactive: Bool
+    var is3DMode: Bool
 
     @State private var dragOffset: CGSize = .zero
     @State private var cameraPosition: MapCameraPosition
@@ -30,7 +31,8 @@ public struct WatchMapCanvasView: View {
         userHeading: Double = 0,
         routePolyline: [RouteCoordinate] = [],
         destination: VietnamPlace? = nil,
-        interactive: Bool = true
+        interactive: Bool = true,
+        is3DMode: Bool = true
     ) {
         self.tileProvider = tileProvider
         self._center = center
@@ -41,7 +43,10 @@ public struct WatchMapCanvasView: View {
         self.routePolyline = routePolyline
         self.destination = destination
         self.interactive = interactive
-        self._cameraPosition = State(initialValue: .region(Self.region(for: center.wrappedValue, zoom: zoomLevel.wrappedValue)))
+        self.is3DMode = is3DMode
+        self._cameraPosition = State(
+            initialValue: .camera(Self.camera3D(for: center.wrappedValue, zoom: zoomLevel.wrappedValue, heading: userHeading, is3D: is3DMode))
+        )
     }
 
     public var body: some View {
@@ -49,29 +54,39 @@ public struct WatchMapCanvasView: View {
             nativeVectorMapView
         } else {
             customTileMapView
+                .rotation3DEffect(
+                    .degrees(is3DMode ? 24 : 0),
+                    axis: (x: 1, y: 0, z: 0),
+                    perspective: 0.55
+                )
+                .scaleEffect(is3DMode ? 1.16 : 1.0)
+                .animation(.easeInOut(duration: 0.32), value: is3DMode)
         }
     }
 
-    // MARK: - Động cơ 1: Bản đồ Vector gốc watchOS 10+ (Hiển thị ngay lập tức, không bao giờ trống)
+    // MARK: - Động cơ 1: Bản đồ Vector 3D gốc watchOS 10+ (Tòa nhà 3D nổi khối & Góc nghiêng sống động 60fps)
     private var nativeVectorMapView: some View {
         Map(position: $cameraPosition) {
             UserAnnotation()
 
             if routePolyline.count >= 2 {
                 MapPolyline(coordinates: routePolyline.map(\.clLocation))
-                    .stroke(Color.cyan, lineWidth: 5)
+                    .stroke(Color(red: 0.96, green: 0.77, blue: 0.19).opacity(0.45), lineWidth: 8.5)
+                MapPolyline(coordinates: routePolyline.map(\.clLocation))
+                    .stroke(Color(red: 0.82, green: 0.14, blue: 0.14), lineWidth: 4.5)
             }
 
             if let dest = destination {
                 Annotation(dest.name, coordinate: dest.coordinate) {
                     ZStack {
                         Circle()
-                            .fill(Color.red)
-                            .frame(width: 16, height: 16)
+                            .fill(Color(red: 0.76, green: 0.11, blue: 0.11))
+                            .frame(width: 17, height: 17)
                         Circle()
-                            .stroke(Color.white, lineWidth: 2)
-                            .frame(width: 16, height: 16)
+                            .stroke(Color(red: 0.99, green: 0.88, blue: 0.28), lineWidth: 2)
+                            .frame(width: 17, height: 17)
                     }
+                    .shadow(color: .black.opacity(0.45), radius: 3, y: 2)
                 }
             }
 
@@ -93,7 +108,7 @@ public struct WatchMapCanvasView: View {
                 }
             }
         }
-        .mapStyle(.standard)
+        .mapStyle(.standard(elevation: is3DMode ? .realistic : .flat))
         .onMapCameraChange(frequency: .onEnd) { context in
             isSyncingFromMap = true
             center = context.region.center
@@ -103,16 +118,37 @@ public struct WatchMapCanvasView: View {
         }
         .onChange(of: center.latitude) { _, _ in
             guard !isSyncingFromMap else { return }
-            cameraPosition = .region(Self.region(for: center, zoom: zoomLevel))
+            cameraPosition = .camera(Self.camera3D(for: center, zoom: zoomLevel, heading: userHeading, is3D: is3DMode))
         }
         .onChange(of: center.longitude) { _, _ in
             guard !isSyncingFromMap else { return }
-            cameraPosition = .region(Self.region(for: center, zoom: zoomLevel))
+            cameraPosition = .camera(Self.camera3D(for: center, zoom: zoomLevel, heading: userHeading, is3D: is3DMode))
         }
         .onChange(of: zoomLevel) { _, newZoom in
             guard !isSyncingFromMap else { return }
-            cameraPosition = .region(Self.region(for: center, zoom: newZoom))
+            cameraPosition = .camera(Self.camera3D(for: center, zoom: newZoom, heading: userHeading, is3D: is3DMode))
         }
+        .onChange(of: is3DMode) { _, new3D in
+            withAnimation(.easeInOut(duration: 0.35)) {
+                cameraPosition = .camera(Self.camera3D(for: center, zoom: zoomLevel, heading: userHeading, is3D: new3D))
+            }
+        }
+    }
+
+    private static func camera3D(
+        for center: CLLocationCoordinate2D,
+        zoom: Double,
+        heading: Double,
+        is3D: Bool
+    ) -> MapCamera {
+        let clampedZoom = min(max(zoom, 4.8), 18.0)
+        let distance = max(160.0, 46_000_000.0 / pow(2.0, clampedZoom))
+        return MapCamera(
+            centerCoordinate: center,
+            distance: distance,
+            heading: is3D ? heading : 0,
+            pitch: is3D ? 56.0 : 0.0
+        )
     }
 
     // MARK: - Động cơ 2: Bản đồ Mảnh Tùy Biến (OSM / Ban đêm OLED / Vệ tinh / Offline PMTiles)

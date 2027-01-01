@@ -19,13 +19,17 @@ struct WatchRootView: View {
     @ObservedObject private var settingsStore = AppSettingsStore.shared
 
     @State private var mapCenter: CLLocationCoordinate2D = WebMercator.defaultCenter
-    @State private var zoomLevel: Double = 14.5
+    @State private var zoomLevel: Double = 15.2
     @State private var theme: MapTheme = .vectorNative
+    @State private var is3DMode: Bool = true
 
     @State private var showSearch = false
     @State private var showLayers = false
     @State private var selectedPlace: VietnamPlace?
     @State private var activeRoute: ComputedRoute?
+
+    private let vnCrimson = Color(red: 0.74, green: 0.11, blue: 0.11)
+    private let vnGold = Color(red: 0.96, green: 0.77, blue: 0.19)
 
     var body: some View {
         NavigationStack {
@@ -50,11 +54,12 @@ struct WatchRootView: View {
                         userLocation: locationManager.hasGPSFix ? locationManager.currentCoordinate : nil,
                         userHeading: locationManager.headingDegrees,
                         destination: selectedPlace,
-                        interactive: true
+                        interactive: true,
+                        is3DMode: is3DMode
                     )
                     .ignoresSafeArea()
 
-                    // Lớp nút điều khiển chuyên nghiệp (vùng chạm chuẩn 38x38pt, nằm hoàn toàn trong vùng an toàn!)
+                    // Lớp nút điều khiển Bản sắc Việt 3D (vùng chạm chuẩn 38x38pt, nằm gọn trong vùng an toàn Apple Watch)
                     VStack {
                         HStack {
                             Button {
@@ -62,13 +67,30 @@ struct WatchRootView: View {
                                 showSearch = true
                             } label: {
                                 Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 38, height: 38)
-                                    .background(Color.black.opacity(0.82))
-                                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(vnGold)
+                                    .frame(width: 36, height: 36)
+                                    .background(Color.black.opacity(0.84))
+                                    .overlay(Circle().stroke(vnGold.opacity(0.45), lineWidth: 1))
                                     .clipShape(Circle())
                                     .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Spacer()
+
+                            // Nút 1 chạm chuyển góc nhìn 3D / 2D nổi khối ngay trên Apple Watch
+                            Button {
+                                WKInterfaceDevice.current().play(.directionUp)
+                                is3DMode.toggle()
+                            } label: {
+                                Text(is3DMode ? "3D" : "2D")
+                                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                    .foregroundColor(is3DMode ? vnGold : .white)
+                                    .frame(width: 36, height: 30)
+                                    .background(is3DMode ? vnCrimson.opacity(0.95) : Color.black.opacity(0.82))
+                                    .overlay(Capsule().stroke(vnGold.opacity(is3DMode ? 0.75 : 0.28), lineWidth: 1))
+                                    .clipShape(Capsule())
                             }
                             .buttonStyle(.plain)
 
@@ -81,9 +103,9 @@ struct WatchRootView: View {
                                 Image(systemName: "square.3.layers.3d")
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundColor(.white)
-                                    .frame(width: 38, height: 38)
-                                    .background(Color.black.opacity(0.82))
-                                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                                    .frame(width: 36, height: 36)
+                                    .background(Color.black.opacity(0.84))
+                                    .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1))
                                     .clipShape(Circle())
                                     .contentShape(Circle())
                             }
@@ -95,15 +117,36 @@ struct WatchRootView: View {
                         Spacer()
 
                         HStack(alignment: .bottom) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Z\(Int(zoomLevel.rounded())) • \(scaleLabel)")
-                                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(.white)
+                            // Cụm Biển tốc độ P.127 + Đồng hồ tốc độ trực tiếp QCVN 41 trên cổ tay
+                            let currentSpeed = Int(locationManager.speedKmh.rounded())
+                            let isOverLimit = currentSpeed > 53
+                            HStack(spacing: 5) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.white)
+                                        .frame(width: 24, height: 24)
+                                    Circle()
+                                        .stroke(Color(red: 0.85, green: 0.12, blue: 0.09), lineWidth: 2.8)
+                                        .frame(width: 24, height: 24)
+                                    Text("50")
+                                        .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                        .foregroundColor(.black)
+                                }
+
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text("\(currentSpeed)")
+                                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                        .foregroundColor(isOverLimit ? vnGold : .white)
+                                    Text("km/h")
+                                        .font(.system(size: 7.5, weight: .bold))
+                                        .foregroundColor(.white.opacity(0.75))
+                                }
                             }
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(Color.black.opacity(0.78))
-                            .cornerRadius(7)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(isOverLimit ? vnCrimson.opacity(0.95) : Color.black.opacity(0.84))
+                            .overlay(Capsule().stroke(vnGold.opacity(isOverLimit ? 0.9 : 0.4), lineWidth: 1))
+                            .clipShape(Capsule())
 
                             Spacer()
 
@@ -111,17 +154,17 @@ struct WatchRootView: View {
                                 WKInterfaceDevice.current().play(.click)
                                 if locationManager.hasGPSFix {
                                     mapCenter = locationManager.currentCoordinate
-                                    zoomLevel = max(zoomLevel, 15.5)
+                                    zoomLevel = max(zoomLevel, 15.8)
                                 } else {
                                     locationManager.requestPermissionAndStart()
                                 }
                             } label: {
                                 Image(systemName: locationManager.hasGPSFix ? "location.fill" : "location")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundColor(.cyan)
-                                    .frame(width: 38, height: 38)
-                                    .background(Color.black.opacity(0.82))
-                                    .overlay(Circle().stroke(Color.cyan.opacity(0.4), lineWidth: 1))
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 36, height: 36)
+                                    .background(vnCrimson.opacity(0.92))
+                                    .overlay(Circle().stroke(vnGold.opacity(0.65), lineWidth: 1))
                                     .clipShape(Circle())
                                     .contentShape(Circle())
                             }

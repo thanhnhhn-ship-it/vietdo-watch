@@ -303,7 +303,9 @@ struct PhoneAppleMapView: View {
         self.onSelectPlace = onSelectPlace
         self.onTapCoordinate = onTapCoordinate
         self.onCameraChanged = onCameraChanged
-        self._cameraPosition = State(initialValue: .region(Self.region(for: center, zoom: zoom)))
+        self._cameraPosition = State(
+            initialValue: .camera(Self.camera3D(for: center, zoom: zoom, is3D: settings.show3DBuildings, isNavigating: isNavigating))
+        )
     }
 
     var body: some View {
@@ -313,7 +315,9 @@ struct PhoneAppleMapView: View {
 
                 if let route = activeRoute, route.polyline.count >= 2 {
                     MapPolyline(coordinates: route.polyline.map(\.clLocation))
-                        .stroke(Color.blue, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                        .stroke(Color(red: 0.96, green: 0.77, blue: 0.19).opacity(0.45), style: StrokeStyle(lineWidth: 11, lineCap: .round, lineJoin: .round))
+                    MapPolyline(coordinates: route.polyline.map(\.clLocation))
+                        .stroke(Color(red: 0.78, green: 0.12, blue: 0.12), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
                 }
 
                 if let home = homePlace {
@@ -332,7 +336,7 @@ struct PhoneAppleMapView: View {
                         Button { onSelectPlace(work) } label: {
                             Image(systemName: "building.2.crop.circle.fill")
                                 .font(.title2)
-                                .foregroundStyle(.white, .blue)
+                                .foregroundStyle(.white, Color(red: 0.06, green: 0.46, blue: 0.43))
                                 .shadow(radius: 3)
                         }
                     }
@@ -361,8 +365,8 @@ struct PhoneAppleMapView: View {
                         VStack(spacing: 2) {
                             Image(systemName: "mappin.circle.fill")
                                 .font(.largeTitle)
-                                .foregroundStyle(.white, .red)
-                                .shadow(radius: 4)
+                                .foregroundStyle(Color(red: 0.99, green: 0.88, blue: 0.28), Color(red: 0.73, green: 0.11, blue: 0.11))
+                                .shadow(color: .black.opacity(0.45), radius: 5, y: 3)
                         }
                     }
                 }
@@ -380,7 +384,7 @@ struct PhoneAppleMapView: View {
                                     .foregroundColor(.yellow)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
-                                    .background(Color.black.opacity(0.72))
+                                    .background(Color.black.opacity(0.76))
                                     .cornerRadius(4)
                             }
                         }
@@ -405,8 +409,13 @@ struct PhoneAppleMapView: View {
                 onCameraChanged(context.region.center, computedZoom)
             }
             .onChange(of: cameraRequestId) { _, _ in
-                withAnimation(.easeInOut(duration: 0.35)) {
-                    cameraPosition = .region(Self.region(for: center, zoom: zoom))
+                withAnimation(.easeInOut(duration: 0.42)) {
+                    cameraPosition = .camera(Self.camera3D(for: center, zoom: zoom, is3D: settings.show3DBuildings, isNavigating: isNavigating))
+                }
+            }
+            .onChange(of: settings.show3DBuildings) { _, enabled3D in
+                withAnimation(.easeInOut(duration: 0.45)) {
+                    cameraPosition = .camera(Self.camera3D(for: center, zoom: zoom, is3D: enabled3D, isNavigating: isNavigating))
                 }
             }
             .onChange(of: activeRoute?.id) { _, newId in
@@ -418,8 +427,8 @@ struct PhoneAppleMapView: View {
             }
             .onChange(of: userLocation?.latitude) { _, _ in
                 if isNavigating, let loc = userLocation {
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        cameraPosition = .region(Self.region(for: loc, zoom: max(zoom, 17.0)))
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        cameraPosition = .camera(Self.camera3D(for: loc, zoom: max(zoom, 17.0), is3D: true, isNavigating: true))
                     }
                 }
             }
@@ -438,6 +447,18 @@ struct PhoneAppleMapView: View {
         case .terrain:
             return .standard(elevation: .realistic, showsTraffic: settings.showTrafficLayer)
         }
+    }
+
+    private static func camera3D(
+        for center: CLLocationCoordinate2D,
+        zoom: Double,
+        is3D: Bool,
+        isNavigating: Bool
+    ) -> MapCamera {
+        let clampedZoom = min(max(zoom, 4.8), 18.5)
+        let distance = max(180.0, 48_000_000.0 / pow(2.0, clampedZoom))
+        let pitch: Double = is3D ? (isNavigating ? 64.0 : 56.0) : 0.0
+        return MapCamera(centerCoordinate: center, distance: distance, heading: 0, pitch: pitch)
     }
 
     private static func region(for center: CLLocationCoordinate2D, zoom: Double) -> MKCoordinateRegion {
