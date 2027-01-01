@@ -177,20 +177,18 @@ public final class VietnamTileProvider: ObservableObject {
 
     /// Danh sách CDN dự phòng tự động chuyển đổi nếu 1 máy chủ bị chậm/chặn trên Apple Watch.
     private func remoteTileURLs(theme: MapTheme, z: Int, x: Int, y: Int) -> [URL] {
-        let sub = ["a", "b", "c", "d"][(x + y) % 4]
         switch theme {
         case .vectorNative:
             return []
         case .darkOLED:
             return [
-                URL(string: "https://\(sub).basemaps.cartocdn.com/dark_all/\(z)/\(x)/\(y)@2x.png"),
-                URL(string: "https://\(sub).basemaps.cartocdn.com/dark_all/\(z)/\(x)/\(y).png")
+                URL(string: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/\(z)/\(y)/\(x)"),
+                URL(string: "https://tile.openstreetmap.org/\(z)/\(x)/\(y).png")
             ].compactMap { $0 }
         case .standardDay:
             return [
-                URL(string: "https://\(sub).basemaps.cartocdn.com/rastertiles/voyager/\(z)/\(x)/\(y)@2x.png"),
-                URL(string: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/\(z)/\(y)/\(x)"),
-                URL(string: "https://tile.openstreetmap.org/\(z)/\(x)/\(y).png")
+                URL(string: "https://tile.openstreetmap.org/\(z)/\(x)/\(y).png"),
+                URL(string: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/\(z)/\(y)/\(x)")
             ].compactMap { $0 }
         case .satellite:
             return [
