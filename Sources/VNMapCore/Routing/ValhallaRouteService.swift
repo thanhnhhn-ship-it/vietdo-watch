@@ -16,27 +16,39 @@ public final class ValhallaRouteService {
     public func computeRoute(
         from origin: CLLocationCoordinate2D,
         to destination: VietnamPlace,
-        mode: TravelMode
+        mode: TravelMode,
+        settings: SyncedAppSettingsPayload? = nil
     ) async -> ComputedRoute {
         let endpoint = VNMapConfig.valhallaBaseURL.appendingPathComponent("route")
+
+        let avoidHighways = settings?.avoidHighways ?? false
+        let avoidTolls = settings?.avoidTolls ?? false
+        let avoidFerries = settings?.avoidFerries ?? false
+        let language = settings?.voiceLanguage.rawValue ?? "vi-VN"
+        let units = (settings?.distanceUnit ?? .metric) == .metric ? "kilometers" : "miles"
 
         var costingOptions: [String: Any] = [:]
         switch mode {
         case .motorbike:
             costingOptions["motor_scooter"] = [
                 "top_speed": 50,
-                "use_primary": 0.65,
+                "use_primary": avoidHighways ? 0.35 : 0.65,
                 "use_hills": 0.5,
+                "use_tolls": avoidTolls ? 0.0 : 0.5,
+                "use_ferry": avoidFerries ? 0.0 : 0.5,
                 "shortest": false
             ]
         case .car:
             costingOptions["auto"] = [
-                "use_highways": 0.85,
+                "use_highways": avoidHighways ? 0.0 : 0.85,
+                "use_tolls": avoidTolls ? 0.0 : 0.5,
+                "use_ferry": avoidFerries ? 0.0 : 0.5,
                 "alley_factor": 5.0
             ]
         case .walking:
             costingOptions["pedestrian"] = [
-                "walking_speed": 4.8
+                "walking_speed": 4.8,
+                "use_ferry": avoidFerries ? 0.0 : 0.5
             ]
         }
 
@@ -48,8 +60,8 @@ public final class ValhallaRouteService {
             "costing": mode.rawValue,
             "costing_options": costingOptions,
             "directions_options": [
-                "units": "kilometers",
-                "language": "vi-VN"
+                "units": units,
+                "language": language
             ]
         ]
 

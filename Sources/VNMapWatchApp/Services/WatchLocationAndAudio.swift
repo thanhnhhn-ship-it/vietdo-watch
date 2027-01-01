@@ -68,11 +68,13 @@ extension WatchLocationManager: CLLocationManagerDelegate {
 }
 
 /// Động cơ rung phân biệt hướng rẽ đặc trưng cho người đi xe máy tại Việt Nam (không cần nhìn màn hình).
+@MainActor
 public final class HapticTurnEngine {
     public static let shared = HapticTurnEngine()
     private init() {}
 
     public func play(for maneuver: ManeuverKind) {
+        guard AppSettingsStore.shared.settings.hapticFeedbackEnabled else { return }
         let device = WKInterfaceDevice.current()
         switch maneuver {
         case .turnRight, .slightRight, .sharpRight:
@@ -99,7 +101,8 @@ public final class HapticTurnEngine {
     }
 }
 
-/// Giọng đọc chỉ đường tiếng Việt tự nhiên qua loa Apple Watch hoặc AirPods.
+/// Giọng đọc chỉ đường tiếng Việt / tiếng Anh tự nhiên qua loa Apple Watch hoặc AirPods.
+@MainActor
 public final class VietnameseVoiceGuide {
     public static let shared = VietnameseVoiceGuide()
     private let synthesizer = AVSpeechSynthesizer()
@@ -114,14 +117,16 @@ public final class VietnameseVoiceGuide {
     }
 
     public func speak(_ text: String) {
-        guard !isMuted, !text.isEmpty else { return }
+        let cfg = AppSettingsStore.shared.settings
+        guard !isMuted, cfg.voiceGuidanceEnabled, !text.isEmpty else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "vi-VN")
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.04
+        utterance.voice = AVSpeechSynthesisVoice(language: cfg.voiceLanguage.rawValue)
+        let rate = Float(AVSpeechUtteranceDefaultSpeechRate) * Float(cfg.voiceSpeechRate)
+        utterance.rate = min(max(rate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
         utterance.pitchMultiplier = 1.0
         synthesizer.speak(utterance)
     }

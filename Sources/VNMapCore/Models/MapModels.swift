@@ -188,12 +188,15 @@ public struct ComputedRoute: Codable, Identifiable, Equatable {
     public let polyline: [RouteCoordinate]
     public let steps: [RouteStep]
     public let isOfflineFallback: Bool
+    public let providerName: String
+    public let hasBetaModeWarning: Bool
 
     public var formattedDistance: String {
-        if totalDistanceMeters >= 1000 {
-            return String(format: "%.1f km", totalDistanceMeters / 1000.0)
-        }
-        return "\(Int(totalDistanceMeters.rounded())) m"
+        formattedDistance(unit: .metric)
+    }
+
+    public func formattedDistance(unit: DistanceUnit) -> String {
+        unit.formatDistance(meters: totalDistanceMeters)
     }
 
     public var formattedDuration: String {
@@ -211,7 +214,9 @@ public struct ComputedRoute: Codable, Identifiable, Equatable {
                 totalDurationSeconds: Double,
                 polyline: [RouteCoordinate],
                 steps: [RouteStep],
-                isOfflineFallback: Bool = false) {
+                isOfflineFallback: Bool = false,
+                providerName: String = "Valhalla VN",
+                hasBetaModeWarning: Bool = false) {
         self.id = id
         self.destination = destination
         self.mode = mode
@@ -220,6 +225,26 @@ public struct ComputedRoute: Codable, Identifiable, Equatable {
         self.polyline = polyline
         self.steps = steps
         self.isOfflineFallback = isOfflineFallback
+        self.providerName = providerName
+        self.hasBetaModeWarning = hasBetaModeWarning
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, destination, mode, totalDistanceMeters, totalDurationSeconds, polyline, steps, isOfflineFallback, providerName, hasBetaModeWarning
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        destination = try c.decode(VietnamPlace.self, forKey: .destination)
+        mode = try c.decode(TravelMode.self, forKey: .mode)
+        totalDistanceMeters = try c.decode(Double.self, forKey: .totalDistanceMeters)
+        totalDurationSeconds = try c.decode(Double.self, forKey: .totalDurationSeconds)
+        polyline = try c.decode([RouteCoordinate].self, forKey: .polyline)
+        steps = try c.decode([RouteStep].self, forKey: .steps)
+        isOfflineFallback = try c.decodeIfPresent(Bool.self, forKey: .isOfflineFallback) ?? false
+        providerName = try c.decodeIfPresent(String.self, forKey: .providerName) ?? "Valhalla VN"
+        hasBetaModeWarning = try c.decodeIfPresent(Bool.self, forKey: .hasBetaModeWarning) ?? false
     }
 }
 
@@ -268,16 +293,19 @@ public struct OfflineManifest: Codable {
 }
 
 public enum VNMapConfig {
+    public static let defaultCDNBaseURLString = "https://pub-vietdowatch.r2.dev/latest"
+    public static let defaultValhallaURLString = "https://valhalla1.openstreetmap.de"
+
     /// Đổi sang URL Cloudflare R2 của bạn sau khi chạy vnmap-pipeline.
     public static var cdnBaseURL: URL {
         let saved = UserDefaults.standard.string(forKey: "vnmap_cdn_base_url")
-        return URL(string: saved ?? "https://pub-vietdowatch.r2.dev/latest")!
+        return URL(string: saved ?? defaultCDNBaseURLString) ?? URL(string: defaultCDNBaseURLString)!
     }
 
     /// Máy chủ Valhalla: mặc định dùng public FOSSGIS Valhalla để chạy thử ngay lập tức;
     /// đổi sang VPS Valhalla Việt Nam của riêng bạn trong cài đặt iPhone.
     public static var valhallaBaseURL: URL {
         let saved = UserDefaults.standard.string(forKey: "vnmap_valhalla_url")
-        return URL(string: saved ?? "https://valhalla1.openstreetmap.de")!
+        return URL(string: saved ?? defaultValhallaURLString) ?? URL(string: defaultValhallaURLString)!
     }
 }

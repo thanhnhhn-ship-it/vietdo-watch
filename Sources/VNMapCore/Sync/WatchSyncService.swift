@@ -42,6 +42,27 @@ public final class WatchSyncService: NSObject, ObservableObject {
         deliverPayload(payload, successText: "Đã phát lộ trình \"\(route.destination.name)\" sang Apple Watch")
     }
 
+    /// iPhone -> Apple Watch: Đồng bộ toàn bộ cài đặt chi tiết cùng vị trí Nhà & Cơ quan sang Watch.
+    public func sendSettingsToWatch(
+        _ settings: SyncedAppSettingsPayload,
+        home: VietnamPlace?,
+        work: VietnamPlace?
+    ) {
+        guard WCSession.isSupported() else { return }
+        var payload: [String: Any] = [:]
+        if let settingsData = try? JSONEncoder().encode(settings) {
+            payload["settings_json"] = settingsData
+        }
+        if let home, let homeData = try? JSONEncoder().encode(home) {
+            payload["home_json"] = homeData
+        }
+        if let work, let workData = try? JSONEncoder().encode(work) {
+            payload["work_json"] = workData
+        }
+        guard !payload.isEmpty else { return }
+        deliverPayload(payload, successText: "Đã đồng bộ Cài đặt & Địa điểm sang Apple Watch")
+    }
+
     private func deliverPayload(_ payload: [String: Any], successText: String) {
         if WCSession.default.isReachable {
             WCSession.default.sendMessage(payload, replyHandler: { [weak self] _ in
@@ -152,6 +173,18 @@ extension WatchSyncService: WCSessionDelegate {
     }
 
     nonisolated private func handleIncomingPayload(_ payload: [String: Any]) {
+        if let settingsData = payload["settings_json"] as? Data,
+           let incomingSettings = try? JSONDecoder().decode(SyncedAppSettingsPayload.self, from: settingsData) {
+            let homePlace = (payload["home_json"] as? Data).flatMap { try? JSONDecoder().decode(VietnamPlace.self, from: $0) }
+            let workPlace = (payload["work_json"] as? Data).flatMap { try? JSONDecoder().decode(VietnamPlace.self, from: $0) }
+            Task { @MainActor in
+                AppSettingsStore.shared.applySyncedPayload(incomingSettings)
+                if let homePlace { SavedPlacesStore.shared.homePlace = homePlace }
+                if let workPlace { SavedPlacesStore.shared.workPlace = workPlace }
+                self.lastSyncMessage = "Đã nhận đồng bộ cài đặt mới từ iPhone"
+            }
+        }
+
         if let routeData = payload["route_json"] as? Data,
            let route = try? JSONDecoder().decode(ComputedRoute.self, from: routeData) {
             Task { @MainActor in

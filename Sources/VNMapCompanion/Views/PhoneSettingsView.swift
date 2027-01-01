@@ -1,0 +1,505 @@
+import SwiftUI
+import CoreLocation
+import UIKit
+
+/// Màn hình Cài đặt chi tiết cho ứng dụng ViệtĐồ G-Nav trên iPhone:
+/// - Cấu hình & kiểm tra kết nối Google Maps Platform (API Key lưu Keychain, Cloud Map ID)
+/// - Tùy biến hiển thị bản đồ (Động cơ, kiểu bản đồ, Dark OLED, giao thông, 3D, chủ quyền biển đảo)
+/// - Tùy chọn định tuyến thông minh (Xe máy/Ô tô, tránh cao tốc/trạm BOT/phà, đơn vị đo, lệch tuyến)
+/// - Giọng nói dẫn đường tiếng Việt/Anh, tốc độ đọc, nghe thử & rung phản hồi
+/// - Quản lý Nhà riêng / Cơ quan, đồng bộ tức thì sang Apple Watch, dọn cache & máy chủ nâng cao
+struct PhoneSettingsView: View {
+    @ObservedObject var settingsStore: AppSettingsStore
+    @ObservedObject var savedStore: SavedPlacesStore
+    @ObservedObject var tileProvider: VietnamTileProvider
+    @ObservedObject var sync: WatchSyncService
+    @ObservedObject var location: PhoneLocationManager
+    @ObservedObject var sdkManager: GoogleMapsSDKManager
+
+    @State private var apiKeyDraft: String = ""
+    @State private var mapIDDraft: String = ""
+    @State private var revealAPIKey: Bool = false
+    @State private var isTestingAPI: Bool = false
+    @State private var apiTestStatus: String?
+    @State private var apiTestSucceeded: Bool = false
+
+    @State private var valhallaURLDraft: String = ""
+    @State private var cdnURLDraft: String = ""
+    @State private var cacheSizeMB: Double = 0.0
+    @State private var showResetConfirm: Bool = false
+    @State private var statusBanner: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                // 1. Cấu hình Google Maps Platform
+                Section {
+                    HStack {
+                        Label("Trạng thái SDK", systemImage: sdkManager.isSDKConfigured ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                            .foregroundColor(sdkManager.isSDKConfigured ? .green : .orange)
+                        Spacer()
+                        Text(sdkManager.isSDKConfigured ? "Đã kích hoạt" : (settingsStore.hasGoogleMapsAPIKey ? "Sẵn sàng" : "Chưa có Key"))
+                            .font(.caption.bold())
+                            .foregroundColor(sdkManager.isSDKConfigured ? .green : .orange)
+                    }
+
+                    HStack(spacing: 8) {
+                        Group {
+                            if revealAPIKey {
+                                TextField("Nhập Google Maps API Key (lưu Keychain)...", text: $apiKeyDraft)
+                            } else {
+                                SecureField("Nhập Google Maps API Key (lưu Keychain)...", text: $apiKeyDraft)
+                            }
+                        }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.subheadline)
+
+                        Button {
+                            revealAPIKey.toggle()
+                        } label: {
+                            Image(systemName: revealAPIKey ? "eye.slash" : "eye")
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    TextField("Cloud Map ID (tùy chọn cho Advanced Markers)", text: $mapIDDraft)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.subheadline)
+
+                    HStack(spacing: 10) {
+                        Button {
+                            saveGoogleMapsCredentials()
+                        } label: {
+                            Label("Lưu Key", systemImage: "key.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+
+                        Button {
+                            testGoogleMapsAPIKey()
+                        } label: {
+                            if isTestingAPI {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Label("Kiểm tra", systemImage: "network")
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isTestingAPI)
+                    }
+
+                    if let apiTestStatus {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: apiTestSucceeded ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                                .foregroundColor(apiTestSucceeded ? .green : .red)
+                            Text(apiTestStatus)
+                                .font(.caption)
+                                .foregroundColor(apiTestSucceeded ? .green : .red)
+                        }
+                    }
+
+                    if let url = URL(string: "https://console.cloud.google.com/google/maps-apis/credentials?utm_campaign=gmp_git_agentskills_v1&utm_source=antigravity") {
+                        Link(destination: url) {
+                            Label("Mở Google Cloud Console để tạo/giới hạn Key", systemImage: "arrow.up.right.square")
+                                .font(.caption)
+                        }
+                    }
+                } header: {
+                    Text("Google Maps Platform")
+                } footer: {
+                    Text("Khóa API được mã hóa an toàn trong iOS Keychain, không lưu cứng trong mã nguồn. Hãy giới hạn Key theo iOS Bundle ID: com.vietdowatch.app và chỉ bật Maps SDK for iOS, Places API (New), Routes API.")
+                }
+
+                // 2. Hiển thị & Lớp Bản đồ
+                Section("Hiển thị & Lớp Bản đồ") {
+                    Picker("Động cơ bản đồ iPhone", selection: $settingsStore.settings.mapEngine) {
+                        ForEach(MapEngine.allCases) { engine in
+                            Label(engine.displayName, systemImage: engine.symbolName).tag(engine)
+                        }
+                    }
+
+                    Picker("Kiểu nền Google Maps", selection: $settingsStore.settings.googleMapType) {
+                        ForEach(GoogleMapDisplayType.allCases) { type in
+                            Label(type.displayName, systemImage: type.symbolName).tag(type)
+                        }
+                    }
+
+                    Picker("Chế độ màu bản đồ", selection: $settingsStore.settings.mapColorScheme) {
+                        ForEach(MapColorSchemePreference.allCases) { scheme in
+                            Text(scheme.displayName).tag(scheme)
+                        }
+                    }
+
+                    Picker("Kiểu bản đồ mặc định trên Watch", selection: $settingsStore.settings.watchMapTheme) {
+                        ForEach(MapTheme.allCases) { theme in
+                            Label(theme.displayName, systemImage: theme.symbolName).tag(theme)
+                        }
+                    }
+
+                    Toggle("Hiển thị giao thông trực tiếp (Traffic)", isOn: $settingsStore.settings.showTrafficLayer)
+                    Toggle("Hiển thị tòa nhà 3D", isOn: $settingsStore.settings.show3DBuildings)
+                    Toggle("Hiển thị la bàn trên bản đồ", isOn: $settingsStore.settings.showCompass)
+                    Toggle("Cử chỉ xoay & nghiêng 3D", isOn: $settingsStore.settings.enableTiltRotateGestures)
+                    Toggle("Luôn hiển thị nhãn Hoàng Sa & Trường Sa (VN)", isOn: $settingsStore.settings.showSovereigntyLabels)
+                }
+
+                // 3. Định tuyến & Dẫn đường Thông minh
+                Section {
+                    Picker("Phương tiện mặc định", selection: $settingsStore.settings.defaultTravelMode) {
+                        ForEach(TravelMode.allCases) { mode in
+                            Label(mode.displayName, systemImage: mode.symbolName).tag(mode)
+                        }
+                    }
+
+                    Picker("Nguồn định tuyến", selection: $settingsStore.settings.routingProvider) {
+                        ForEach(RoutingProvider.allCases) { provider in
+                            Text(provider.displayName).tag(provider)
+                        }
+                    }
+
+                    Toggle("Tính đường theo kẹt xe trực tiếp", isOn: $settingsStore.settings.trafficAwareRouting)
+                    Toggle("Tránh đường cao tốc (ưu tiên xe máy)", isOn: $settingsStore.settings.avoidHighways)
+                    Toggle("Tránh trạm thu phí (BOT)", isOn: $settingsStore.settings.avoidTolls)
+                    Toggle("Tránh tuyến phà", isOn: $settingsStore.settings.avoidFerries)
+
+                    Picker("Đơn vị khoảng cách & tốc độ", selection: $settingsStore.settings.distanceUnit) {
+                        ForEach(DistanceUnit.allCases) { unit in
+                            Text(unit.displayName).tag(unit)
+                        }
+                    }
+
+                    Toggle("Tự động tính lại đường khi lệch tuyến", isOn: $settingsStore.settings.autoRerouteEnabled)
+
+                    if settingsStore.settings.autoRerouteEnabled {
+                        Picker("Ngưỡng phát hiện lệch tuyến", selection: $settingsStore.settings.rerouteThresholdMeters) {
+                            Text("Nhạy (35 m)").tag(35.0)
+                            Text("Cân bằng (55 m)").tag(55.0)
+                            Text("Rộng (80 m)").tag(80.0)
+                        }
+                    }
+
+                    Toggle("Giữ màn hình luôn sáng khi dẫn đường", isOn: $settingsStore.settings.keepScreenAwake)
+                    Toggle("Tự động phát lộ trình sang Apple Watch", isOn: $settingsStore.settings.autoSendRouteToWatch)
+                } header: {
+                    Text("Định tuyến & Dẫn đường Thông minh")
+                } footer: {
+                    Text(settingsStore.settings.routingProvider.subtitle)
+                }
+
+                // 4. Giọng nói & Phản hồi Rung
+                Section("Giọng nói & Cảnh báo Rung") {
+                    Toggle("Đọc chỉ đường bằng giọng nói", isOn: $settingsStore.settings.voiceGuidanceEnabled)
+
+                    Picker("Ngôn ngữ chỉ đường", selection: $settingsStore.settings.voiceLanguage) {
+                        ForEach(VoiceLanguageOption.allCases) { lang in
+                            Text(lang.displayName).tag(lang)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Tốc độ giọng đọc")
+                            Spacer()
+                            Text(String(format: "%.2fx", settingsStore.settings.voiceSpeechRate))
+                                .font(.caption.monospacedDigit())
+                                .foregroundColor(.secondary)
+                        }
+                        Slider(value: $settingsStore.settings.voiceSpeechRate, in: 0.85...1.25, step: 0.05)
+                    }
+
+                    Toggle("Nhắc trước 300m / 120m / 35m", isOn: $settingsStore.settings.announceDistanceThresholds)
+                    Toggle("Phản hồi rung báo rẽ (iPhone & Watch)", isOn: $settingsStore.settings.hapticFeedbackEnabled)
+
+                    Button {
+                        PhoneHaptics.medium()
+                        let sample = settingsStore.settings.voiceLanguage == .vietnamese
+                            ? "Sau 100 mét, rẽ phải vào đường Đinh Tiên Hoàng."
+                            : "In 100 meters, turn right onto Dinh Tien Hoang Street."
+                        PhoneVoiceGuide.shared.speak(sample, force: true)
+                    } label: {
+                        Label("Nghe thử giọng đọc chỉ đường", systemImage: "speaker.wave.3.fill")
+                    }
+                }
+
+                // 5. Địa điểm Cá nhân & Đồng bộ Apple Watch
+                Section("Địa điểm Cá nhân & Đồng bộ Watch") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label("Nhà riêng", systemImage: "house.fill")
+                                .foregroundColor(.green)
+                            Spacer()
+                            if let home = savedStore.homePlace {
+                                Text(home.address)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            } else {
+                                Text("Chưa lưu")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        HStack(spacing: 12) {
+                            Button("Đặt theo GPS hiện tại") {
+                                PhoneHaptics.success()
+                                savedStore.setHome(
+                                    coordinate: location.currentCoordinate,
+                                    address: String(format: "%.5f, %.5f", location.currentCoordinate.latitude, location.currentCoordinate.longitude)
+                                )
+                                statusBanner = "Đã lưu Nhà riêng theo tọa độ GPS hiện tại."
+                            }
+                            .font(.caption)
+                            .buttonStyle(.bordered)
+
+                            if savedStore.homePlace != nil {
+                                Button("Xóa", role: .destructive) {
+                                    savedStore.clearHome()
+                                }
+                                .font(.caption)
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label("Cơ quan", systemImage: "building.2.fill")
+                                .foregroundColor(.blue)
+                            Spacer()
+                            if let work = savedStore.workPlace {
+                                Text(work.address)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            } else {
+                                Text("Chưa lưu")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        HStack(spacing: 12) {
+                            Button("Đặt theo GPS hiện tại") {
+                                PhoneHaptics.success()
+                                savedStore.setWork(
+                                    coordinate: location.currentCoordinate,
+                                    address: String(format: "%.5f, %.5f", location.currentCoordinate.latitude, location.currentCoordinate.longitude)
+                                )
+                                statusBanner = "Đã lưu Cơ quan theo tọa độ GPS hiện tại."
+                            }
+                            .font(.caption)
+                            .buttonStyle(.bordered)
+
+                            if savedStore.workPlace != nil {
+                                Button("Xóa", role: .destructive) {
+                                    savedStore.clearWork()
+                                }
+                                .font(.caption)
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+
+                    Button {
+                        PhoneHaptics.success()
+                        sync.sendSettingsToWatch(
+                            settingsStore.settings,
+                            home: savedStore.homePlace,
+                            work: savedStore.workPlace
+                        )
+                        statusBanner = "Đã gửi toàn bộ cài đặt & địa điểm sang Apple Watch."
+                    } label: {
+                        Label("Đồng bộ Cài đặt & Địa điểm sang Apple Watch", systemImage: "applewatch.radiowaves.left.and.right")
+                            .font(.subheadline.weight(.semibold))
+                    }
+
+                    Text("Trạng thái Watch: \(sync.lastSyncMessage)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+
+                // 6. Bộ nhớ đệm & Máy chủ Nâng cao
+                Section("Bộ nhớ, Lịch sử & Máy chủ Nâng cao") {
+                    HStack {
+                        Label("Bộ nhớ đệm bản đồ Offline", systemImage: "internaldrive")
+                        Spacer()
+                        Text(String(format: "%.1f MB", cacheSizeMB))
+                            .foregroundColor(.secondary)
+                    }
+
+                    Button(role: .destructive) {
+                        tileProvider.clearDiskCache()
+                        cacheSizeMB = tileProvider.cachedDiskSizeMB()
+                        statusBanner = "Đã dọn sạch bộ nhớ đệm mảnh bản đồ."
+                    } label: {
+                        Label("Xóa bộ nhớ đệm bản đồ", systemImage: "trash")
+                    }
+
+                    Button(role: .destructive) {
+                        savedStore.clearRecents()
+                        statusBanner = "Đã xóa lịch sử \(savedStore.recentPlaces.count) địa điểm gần đây."
+                    } label: {
+                        Label("Xóa lịch sử tìm kiếm (\(savedStore.recentPlaces.count))", systemImage: "clock.arrow.circlepath")
+                    }
+                    .disabled(savedStore.recentPlaces.isEmpty)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Máy chủ Định tuyến Valhalla (VN)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        TextField(VNMapConfig.defaultValhallaURLString, text: $valhallaURLDraft)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .font(.subheadline)
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Kho gói bản đồ Offline (Cloudflare R2)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        TextField(VNMapConfig.defaultCDNBaseURLString, text: $cdnURLDraft)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .font(.subheadline)
+                    }
+
+                    HStack(spacing: 10) {
+                        Button("Lưu URL máy chủ") {
+                            settingsStore.settings.valhallaURLString = valhallaURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            settingsStore.settings.cdnBaseURLString = cdnURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            PhoneHaptics.success()
+                            statusBanner = "Đã lưu cấu hình máy chủ Valhalla & R2."
+                        }
+                        .buttonStyle(.borderedProminent)
+
+                        Button("Mặc định") {
+                            valhallaURLDraft = VNMapConfig.defaultValhallaURLString
+                            cdnURLDraft = VNMapConfig.defaultCDNBaseURLString
+                            settingsStore.settings.valhallaURLString = valhallaURLDraft
+                            settingsStore.settings.cdnBaseURLString = cdnURLDraft
+                            statusBanner = "Đã khôi phục URL máy chủ mặc định."
+                        }
+                        .buttonStyle(.bordered)
+                    }
+
+                    Button(role: .destructive) {
+                        showResetConfirm = true
+                    } label: {
+                        Label("Đặt lại toàn bộ cài đặt về mặc định", systemImage: "arrow.counterclockwise")
+                    }
+                }
+
+                // 7. Tác giả, Chủ quyền & Pháp lý Google Maps Platform
+                Section("Tác giả, Bản quyền & Pháp lý") {
+                    LabeledContent("Ứng dụng", value: "\(AppAuthorInfo.appName) v\(AppAuthorInfo.version)")
+                    LabeledContent("Tác giả", value: AppAuthorInfo.authorName)
+                    LabeledContent("Đơn vị", value: AppAuthorInfo.organization)
+                    LabeledContent("Chủ quyền biển đảo", value: "Hoàng Sa & Trường Sa (VN)")
+
+                    if let gmpTerms = URL(string: "https://cloud.google.com/maps-platform/terms?utm_campaign=gmp_git_agentskills_v1") {
+                        Link("Điều khoản Google Maps Platform", destination: gmpTerms)
+                            .font(.caption)
+                    }
+                    if let endUserTerms = URL(string: "https://maps.google.com/help/terms_maps/?utm_campaign=gmp_git_agentskills_v1") {
+                        Link("Google Maps End User Terms of Service", destination: endUserTerms)
+                            .font(.caption)
+                    }
+                    if let privacyURL = URL(string: "https://policies.google.com/privacy?utm_campaign=gmp_git_agentskills_v1") {
+                        Link("Chính sách quyền riêng tư của Google", destination: privacyURL)
+                            .font(.caption)
+                    }
+                }
+
+                if let statusBanner {
+                    Section {
+                        Text(statusBanner)
+                            .font(.caption)
+                            .foregroundColor(.green)
+                    }
+                }
+            }
+            .navigationTitle("Cài đặt chi tiết")
+            .onAppear {
+                apiKeyDraft = settingsStore.googleMapsAPIKey
+                mapIDDraft = settingsStore.googleMapsMapID
+                valhallaURLDraft = settingsStore.settings.valhallaURLString
+                cdnURLDraft = settingsStore.settings.cdnBaseURLString
+                cacheSizeMB = tileProvider.cachedDiskSizeMB()
+            }
+            .confirmationDialog(
+                "Đặt lại toàn bộ cài đặt về mặc định?",
+                isPresented: $showResetConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Đặt lại (giữ nguyên API Key)", role: .destructive) {
+                    settingsStore.resetToDefaults(clearAPIKey: false)
+                    valhallaURLDraft = settingsStore.settings.valhallaURLString
+                    cdnURLDraft = settingsStore.settings.cdnBaseURLString
+                    statusBanner = "Đã khôi phục toàn bộ cài đặt mặc định."
+                }
+                Button("Đặt lại cả API Key", role: .destructive) {
+                    settingsStore.resetToDefaults(clearAPIKey: true)
+                    apiKeyDraft = ""
+                    mapIDDraft = ""
+                    valhallaURLDraft = settingsStore.settings.valhallaURLString
+                    cdnURLDraft = settingsStore.settings.cdnBaseURLString
+                    statusBanner = "Đã xóa sạch cấu hình và API Key."
+                }
+                Button("Hủy", role: .cancel) {}
+            }
+        }
+    }
+
+    private func saveGoogleMapsCredentials() {
+        let trimmedKey = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedMapID = mapIDDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        settingsStore.googleMapsAPIKey = trimmedKey
+        settingsStore.googleMapsMapID = trimmedMapID
+
+        if !trimmedKey.isEmpty {
+            let ok = sdkManager.configureIfPossible(apiKey: trimmedKey)
+            PhoneHaptics.success()
+            apiTestSucceeded = ok
+            apiTestStatus = ok
+                ? "Đã lưu Key vào Keychain và kích hoạt Google Maps SDK."
+                : "Đã lưu Key vào Keychain."
+        } else {
+            apiTestSucceeded = false
+            apiTestStatus = "Đã xóa Google Maps API Key khỏi Keychain."
+        }
+    }
+
+    private func testGoogleMapsAPIKey() {
+        let candidate = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? settingsStore.effectiveGoogleMapsAPIKey
+            : apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !candidate.isEmpty else {
+            apiTestSucceeded = false
+            apiTestStatus = "Vui lòng nhập Google Maps API Key trước khi kiểm tra."
+            return
+        }
+
+        isTestingAPI = true
+        apiTestStatus = nil
+        Task {
+            let result = await GooglePlacesService.shared.verifyAPIKey(candidate)
+            isTestingAPI = false
+            switch result {
+            case .success(let message):
+                apiTestSucceeded = true
+                apiTestStatus = message
+                PhoneHaptics.success()
+            case .failure(let error):
+                apiTestSucceeded = false
+                apiTestStatus = error.localizedDescription
+                PhoneHaptics.warning()
+            }
+        }
+    }
+}

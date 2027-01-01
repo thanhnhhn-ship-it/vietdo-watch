@@ -4,7 +4,7 @@ import CoreLocation
 /// Thông tin tác giả & phiên bản chính thức của ứng dụng.
 public enum AppAuthorInfo {
     public static let appName = "ViệtĐồ G-Nav"
-    public static let version = "2.0"
+    public static let version = "2.1"
     public static let authorName = "Phạm Ngọc Thanh"
     public static let organization = "Agribank"
     public static let fullCredit = "Phạm Ngọc Thanh — Agribank"
@@ -47,6 +47,11 @@ public final class SavedPlacesStore: ObservableObject {
         }
     }
 
+    public func clearRecents() {
+        recentPlaces = []
+        UserDefaults.standard.removeObject(forKey: recentsKey)
+    }
+
     public func setHome(coordinate: CLLocationCoordinate2D, address: String = "Vị trí Nhà đã lưu") {
         homePlace = VietnamPlace(
             id: "saved-home",
@@ -58,6 +63,21 @@ public final class SavedPlacesStore: ObservableObject {
         )
     }
 
+    public func setHome(place: VietnamPlace) {
+        homePlace = VietnamPlace(
+            id: "saved-home",
+            name: "Nhà riêng",
+            category: "Nhà",
+            address: place.address.isEmpty ? place.name : place.address,
+            latitude: place.latitude,
+            longitude: place.longitude
+        )
+    }
+
+    public func clearHome() {
+        homePlace = nil
+    }
+
     public func setWork(coordinate: CLLocationCoordinate2D, address: String = "Vị trí Cơ quan đã lưu") {
         workPlace = VietnamPlace(
             id: "saved-work",
@@ -67,6 +87,21 @@ public final class SavedPlacesStore: ObservableObject {
             latitude: coordinate.latitude,
             longitude: coordinate.longitude
         )
+    }
+
+    public func setWork(place: VietnamPlace) {
+        workPlace = VietnamPlace(
+            id: "saved-work",
+            name: "Cơ quan",
+            category: "Cơ quan",
+            address: place.address.isEmpty ? place.name : place.address,
+            latitude: place.latitude,
+            longitude: place.longitude
+        )
+    }
+
+    public func clearWork() {
+        workPlace = nil
     }
 
     private func savePlace(_ place: VietnamPlace?, key: String) {

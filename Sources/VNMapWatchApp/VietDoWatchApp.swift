@@ -16,6 +16,7 @@ struct WatchRootView: View {
     @StateObject private var locationManager = WatchLocationManager()
     @StateObject private var syncService = WatchSyncService.shared
     @ObservedObject private var savedStore = SavedPlacesStore.shared
+    @ObservedObject private var settingsStore = AppSettingsStore.shared
 
     @State private var mapCenter: CLLocationCoordinate2D = WebMercator.defaultCenter
     @State private var zoomLevel: Double = 14.5
@@ -172,6 +173,7 @@ struct WatchRootView: View {
             }
         }
         .onAppear {
+            theme = settingsStore.settings.watchMapTheme
             locationManager.requestPermissionAndStart()
             let provider = tileProvider
             syncService.onOfflinePackInstalled = { [weak provider] in
@@ -194,6 +196,9 @@ struct WatchRootView: View {
                 selectedPlace = nil
                 activeRoute = route
             }
+        }
+        .onChange(of: settingsStore.settings.watchMapTheme) { _, newTheme in
+            theme = newTheme
         }
     }
 

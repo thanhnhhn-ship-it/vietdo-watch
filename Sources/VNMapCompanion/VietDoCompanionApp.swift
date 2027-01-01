@@ -1,16 +1,21 @@
 import SwiftUI
 import CoreLocation
+import UIKit
 
+/// Quản lý GPS thời gian thực cho ứng dụng iPhone (hỗ trợ tốc độ, hướng di chuyển & dẫn đường trực tiếp).
 @MainActor
 final class PhoneLocationManager: NSObject, ObservableObject {
     @Published var currentCoordinate: CLLocationCoordinate2D = WebMercator.defaultCenter
+    @Published var headingDegrees: Double = 0.0
+    @Published var speedKmh: Double = 0.0
     @Published var hasFix = false
     private let manager = CLLocationManager()
 
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.distanceFilter = 3
     }
 
     func start() {
@@ -18,17 +23,57 @@ final class PhoneLocationManager: NSObject, ObservableObject {
             manager.requestWhenInUseAuthorization()
         }
         manager.startUpdatingLocation()
+        if CLLocationManager.headingAvailable() {
+            manager.startUpdatingHeading()
+        }
     }
 }
 
 extension PhoneLocationManager: CLLocationManagerDelegate {
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        if status == .authorizedWhenInUse || status == .authorizedAlways {
+            manager.startUpdatingLocation()
+        }
+    }
+
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let latest = locations.last else { return }
+        guard let latest = locations.last, latest.horizontalAccuracy >= 0 else { return }
         let coord = latest.coordinate
+        let speed = max(0, latest.speed * 3.6)
+        let course = latest.course >= 0 ? latest.course : nil
         Task { @MainActor in
             self.currentCoordinate = coord
+            self.speedKmh = speed
+            if let course {
+                self.headingDegrees = course
+            }
             self.hasFix = true
         }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        let deg = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        guard deg >= 0 else { return }
+        Task { @MainActor in
+            self.headingDegrees = deg
+        }
+    }
+}
+
+/// AppDelegate khởi tạo Google Maps SDK for iOS sớm ngay khi mở ứng dụng (kèm Usage Attribution ID).
+final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        Task { @MainActor in
+            let apiKey = AppSettingsStore.shared.effectiveGoogleMapsAPIKey
+            if !apiKey.isEmpty {
+                GoogleMapsSDKManager.shared.configureIfPossible(apiKey: apiKey)
+            }
+        }
+        return true
     }
 }
 
@@ -94,6 +139,8 @@ final class OfflinePackDownloader: ObservableObject {
 
 @main
 struct VietDoCompanionApp: App {
+    @UIApplicationDelegateAdaptor(CompanionAppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             CompanionRootView()
@@ -105,6 +152,13 @@ struct CompanionRootView: View {
     @StateObject private var sync = WatchSyncService.shared
     @StateObject private var downloader = OfflinePackDownloader()
     @StateObject private var location = PhoneLocationManager()
+    @StateObject private var tileProvider = VietnamTileProvider()
+    @ObservedObject private var settingsStore = AppSettingsStore.shared
+    @ObservedObject private var savedStore = SavedPlacesStore.shared
+    @ObservedObject private var sdkManager = GoogleMapsSDKManager.shared
+
+    @State private var selectedTab: Int = 0
+    @State private var sharedRoute: ComputedRoute?
 
     @State private var query = ""
     @State private var selectedMode: TravelMode = .motorbike
@@ -112,182 +166,235 @@ struct CompanionRootView: View {
     @State private var isSearching = false
     @State private var sendingPlaceId: String?
 
-    @State private var cdnURLInput = VNMapConfig.cdnBaseURL.absoluteString
-    @State private var valhallaURLInput = VNMapConfig.valhallaBaseURL.absoluteString
-
     var body: some View {
-        TabView {
-            // Tab 1: Chuẩn G Navigation — Tính tuyến trên iPhone & phát trực tiếp sang Apple Watch
-            NavigationStack {
-                List {
-                    Section {
-                        HStack(spacing: 12) {
-                            Image(systemName: sync.isReachable ? "applewatch.radiowaves.left.and.right" : "applewatch")
-                                .font(.title2)
-                                .foregroundColor(sync.isReachable ? .green : .orange)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(sync.isReachable ? "Apple Watch đã sẵn sàng" : "Mở ViệtĐồ trên Watch để đồng bộ nhanh")
-                                    .font(.headline)
-                                Text(sync.lastSyncMessage)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-
-                        Picker("Phương tiện dẫn đường", selection: $selectedMode) {
-                            ForEach(TravelMode.allCases) { mode in
-                                Label(mode.displayName, systemImage: mode.symbolName).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                    } header: {
-                        Text("\(AppAuthorInfo.appName) v\(AppAuthorInfo.version) • \(AppAuthorInfo.fullCredit)")
-                    }
-
-                    Section("Chạm 1 lần để phát lộ trình dẫn đường thẳng sang Apple Watch") {
-                        if isSearching {
-                            ProgressView("Đang tìm trên toàn Việt Nam...")
-                        } else {
-                            ForEach(searchResults) { place in
-                                Button {
-                                    startGNavOnWatch(to: place)
-                                } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(place.name)
-                                                .font(.headline)
-                                                .foregroundColor(.primary)
-                                            Text(place.address.isEmpty ? place.category : place.address)
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                                .lineLimit(2)
-                                        }
-                                        Spacer()
-                                        if sendingPlaceId == place.id {
-                                            ProgressView()
-                                        } else {
-                                            Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                                                .font(.title2)
-                                                .foregroundColor(.green)
-                                        }
-                                    }
-                                }
-                                .disabled(sendingPlaceId != nil)
-                            }
-                        }
-                    }
-                }
-                .navigationTitle(AppAuthorInfo.appName)
-                .searchable(text: $query, prompt: "Tìm đường, ngõ, cây xăng, quán ăn VN...")
-                .onSubmit(of: .search) {
-                    Task {
-                        isSearching = true
-                        searchResults = await VietnamSearchService.shared.search(query: query, near: location.currentCoordinate)
-                        isSearching = false
-                    }
-                }
-                .onAppear {
-                    location.start()
-                }
-            }
+        TabView(selection: $selectedTab) {
+            // Tab 0: Bản đồ Thông minh Toàn Màn Hình ngay trên iPhone!
+            PhoneMapView(
+                location: location,
+                tileProvider: tileProvider,
+                sync: sync,
+                settingsStore: settingsStore,
+                savedStore: savedStore,
+                sdkManager: sdkManager,
+                selectedTab: $selectedTab,
+                sharedRoute: $sharedRoute
+            )
             .tabItem {
-                Label("G-Nav Watch", systemImage: "location.north.circle.fill")
+                Label("Bản đồ", systemImage: "map.fill")
             }
+            .tag(0)
+
+            // Tab 1: G-Nav Watch — Phát nhanh lộ trình & địa điểm sang Apple Watch
+            watchDispatchTab
+                .tabItem {
+                    Label("G-Nav Watch", systemImage: "applewatch.radiowaves.left.and.right")
+                }
+                .tag(1)
 
             // Tab 2: Quản lý & Tải gói Bản đồ Offline toàn Việt Nam
-            NavigationStack {
-                List {
-                    Section("Trạng thái kho bản đồ Offline") {
-                        Text(downloader.statusText)
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                        Button {
-                            Task { await downloader.fetchManifest() }
-                        } label: {
-                            Label("Kiểm tra bản cập nhật Việt Nam", systemImage: "arrow.clockwise")
-                        }
-                        .disabled(downloader.isLoadingManifest)
-                    }
-
-                    if let packs = downloader.manifest?.packs {
-                        Section("Các gói bản đồ (Đẩy qua Wi-Fi sang Watch)") {
-                            ForEach(packs) { pack in
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text(pack.displayTitle)
-                                            .font(.headline)
-                                        Text("\(pack.file) • \(pack.formattedSize)")
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
-                                    }
-                                    Spacer()
-                                    if downloader.downloadingPackId == pack.id {
-                                        ProgressView()
-                                    } else {
-                                        Button("Tải & Đẩy") {
-                                            Task { await downloader.downloadAndPushToWatch(pack) }
-                                        }
-                                        .buttonStyle(.borderedProminent)
-                                    }
-                                }
-                            }
-                        }
-                    }
+            offlinePacksTab
+                .tabItem {
+                    Label("Offline VN", systemImage: "arrow.down.circle.fill")
                 }
-                .navigationTitle("Bản đồ Offline")
-            }
-            .tabItem {
-                Label("Offline VN", systemImage: "arrow.down.circle.fill")
-            }
+                .tag(2)
 
-            // Tab 3: Cài đặt & Ghi nhận Tác giả
-            NavigationStack {
-                Form {
-                    Section("Tác giả & Bản quyền") {
-                        LabeledContent("Ứng dụng", value: "\(AppAuthorInfo.appName) v\(AppAuthorInfo.version)")
-                        LabeledContent("Tác giả", value: AppAuthorInfo.authorName)
-                        LabeledContent("Đơn vị", value: AppAuthorInfo.organization)
-                        LabeledContent("Chủ quyền biển đảo", value: "Hoàng Sa & Trường Sa (VN)")
-                    }
-
-                    Section("Máy chủ Định tuyến Valhalla (Xe máy / Ô tô VN)") {
-                        TextField("https://valhalla1.openstreetmap.de", text: $valhallaURLInput)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                    }
-
-                    Section("Kho lưu trữ Gói Offline (Cloudflare R2)") {
-                        TextField("https://pub-vietdowatch.r2.dev/latest", text: $cdnURLInput)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                    }
-
-                    Section {
-                        Button("Lưu cấu hình máy chủ") {
-                            UserDefaults.standard.set(valhallaURLInput, forKey: "vnmap_valhalla_url")
-                            UserDefaults.standard.set(cdnURLInput, forKey: "vnmap_cdn_base_url")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .navigationTitle("Cài đặt")
-            }
+            // Tab 3: Cài đặt chi tiết ứng dụng
+            PhoneSettingsView(
+                settingsStore: settingsStore,
+                savedStore: savedStore,
+                tileProvider: tileProvider,
+                sync: sync,
+                location: location,
+                sdkManager: sdkManager
+            )
             .tabItem {
                 Label("Cài đặt", systemImage: "gearshape.fill")
+            }
+            .tag(3)
+        }
+        .onAppear {
+            location.start()
+            selectedMode = settingsStore.settings.defaultTravelMode
+            if settingsStore.hasGoogleMapsAPIKey {
+                sdkManager.configureIfPossible(apiKey: settingsStore.effectiveGoogleMapsAPIKey)
             }
         }
     }
 
-    /// Tính lộ trình hoàn chỉnh bằng Valhalla trên iPhone rồi phát thẳng sang Apple Watch để mở dẫn đường ngay!
+    // MARK: - Tab 1: G-Nav Watch Hub
+
+    private var watchDispatchTab: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: sync.isReachable ? "applewatch.radiowaves.left.and.right" : "applewatch")
+                            .font(.title2)
+                            .foregroundColor(sync.isReachable ? .green : .orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(sync.isReachable ? "Apple Watch đã sẵn sàng" : "Mở ViệtĐồ trên Watch để đồng bộ nhanh")
+                                .font(.headline)
+                            Text(sync.lastSyncMessage)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+
+                    Picker("Phương tiện dẫn đường", selection: $selectedMode) {
+                        ForEach(TravelMode.allCases) { mode in
+                            Label(mode.displayName, systemImage: mode.symbolName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("\(AppAuthorInfo.appName) v\(AppAuthorInfo.version) • \(AppAuthorInfo.fullCredit)")
+                }
+
+                // Đi nhanh Nhà riêng / Cơ quan
+                if savedStore.homePlace != nil || savedStore.workPlace != nil {
+                    Section("Đi nhanh 1 chạm sang Watch") {
+                        if let home = savedStore.homePlace {
+                            watchPlaceRow(home, icon: "house.fill", iconColor: .green)
+                        }
+                        if let work = savedStore.workPlace {
+                            watchPlaceRow(work, icon: "building.2.fill", iconColor: .blue)
+                        }
+                    }
+                }
+
+                // Lịch sử gần đây
+                if !savedStore.recentPlaces.isEmpty && query.isEmpty {
+                    Section("Gần đây") {
+                        ForEach(savedStore.recentPlaces.prefix(5)) { place in
+                            watchPlaceRow(place, icon: "clock.arrow.circlepath", iconColor: .orange)
+                        }
+                    }
+                }
+
+                Section("Chạm để tính đường & phát thẳng sang Apple Watch") {
+                    if isSearching {
+                        ProgressView("Đang tìm trên toàn Việt Nam...")
+                    } else {
+                        ForEach(searchResults) { place in
+                            watchPlaceRow(place, icon: "arrow.triangle.turn.up.right.diamond.fill", iconColor: .green)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("G-Nav Watch")
+            .searchable(text: $query, prompt: "Tìm đường, ngõ, cây xăng, quán ăn VN...")
+            .onSubmit(of: .search) {
+                Task {
+                    isSearching = true
+                    let apiKey = settingsStore.effectiveGoogleMapsAPIKey
+                    if settingsStore.settings.mapEngine == .googleMaps && !apiKey.isEmpty,
+                       let googleHits = try? await GooglePlacesService.shared.searchText(
+                           query: query,
+                           near: location.currentCoordinate,
+                           languageCode: settingsStore.settings.voiceLanguage == .vietnamese ? "vi" : "en",
+                           apiKey: apiKey
+                       ),
+                       !googleHits.isEmpty {
+                        searchResults = googleHits
+                    } else {
+                        searchResults = await VietnamSearchService.shared.search(query: query, near: location.currentCoordinate)
+                    }
+                    isSearching = false
+                }
+            }
+        }
+    }
+
+    private func watchPlaceRow(_ place: VietnamPlace, icon: String, iconColor: Color) -> some View {
+        HStack {
+            Button {
+                startGNavOnWatch(to: place)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: icon)
+                        .foregroundColor(iconColor)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(place.name)
+                            .font(.headline)
+                            .foregroundColor(.primary)
+                        Text(place.address.isEmpty ? place.category : place.address)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer()
+                    if sendingPlaceId == place.id {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "applewatch.radiowaves.left.and.right")
+                            .foregroundColor(.blue)
+                    }
+                }
+            }
+            .disabled(sendingPlaceId != nil)
+        }
+    }
+
+    // MARK: - Tab 2: Offline Packs
+
+    private var offlinePacksTab: some View {
+        NavigationStack {
+            List {
+                Section("Trạng thái kho bản đồ Offline") {
+                    Text(downloader.statusText)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    Button {
+                        Task { await downloader.fetchManifest() }
+                    } label: {
+                        Label("Kiểm tra bản cập nhật Việt Nam", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(downloader.isLoadingManifest)
+                }
+
+                if let packs = downloader.manifest?.packs {
+                    Section("Các gói bản đồ (Đẩy qua Wi-Fi sang Watch)") {
+                        ForEach(packs) { pack in
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(pack.displayTitle)
+                                        .font(.headline)
+                                    Text("\(pack.file) • \(pack.formattedSize)")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                if downloader.downloadingPackId == pack.id {
+                                    ProgressView()
+                                } else {
+                                    Button("Tải & Đẩy") {
+                                        Task { await downloader.downloadAndPushToWatch(pack) }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Bản đồ Offline")
+        }
+    }
+
+    /// Tính lộ trình thông minh trên iPhone, hiển thị lên Bản đồ iPhone và phát thẳng sang Apple Watch!
     private func startGNavOnWatch(to place: VietnamPlace) {
         sendingPlaceId = place.id
+        savedStore.addRecent(place)
         Task {
-            let route = await ValhallaRouteService.shared.computeRoute(
+            let outcome = await SmartRouteEngine.shared.computeRoute(
                 from: location.currentCoordinate,
                 to: place,
                 mode: selectedMode
             )
-            sync.sendRouteToWatch(route)
+            sharedRoute = outcome.route
+            sync.sendRouteToWatch(outcome.route)
+            PhoneHaptics.success()
             sendingPlaceId = nil
         }
     }

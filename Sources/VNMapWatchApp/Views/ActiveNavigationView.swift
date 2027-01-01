@@ -6,6 +6,7 @@ import WatchKit
 /// - Trang 1: Bảng chỉ đường cỡ lớn (Mũi tên + Khoảng cách + Bước tiếp theo + Nút Thoát 44pt siêu nhạy)
 /// - Trang 2: Bản đồ trực tiếp + Tuyến đường + Nút Thoát an toàn ở góc trên (không bị mép dưới nuốt cảm ứng)
 /// - Trang 3: Toàn bộ danh sách ngã rẽ + Tính lại đường + Đổi phương tiện + Nút KẾT THÚC lớn toàn chiều ngang
+@MainActor
 struct ActiveNavigationView: View {
     @State private var currentRoute: ComputedRoute
     @ObservedObject var tileProvider: VietnamTileProvider
@@ -399,10 +400,11 @@ struct ActiveNavigationView: View {
             return
         }
 
-        // Kiểm tra lệch tuyến > 75m (tối đa tính lại mỗi 25 giây để tiết kiệm pin/mạng)
-        if !currentRoute.isOfflineFallback && !isRerouting && Date().timeIntervalSince(lastRerouteTime) > 25 {
+        // Kiểm tra lệch tuyến theo ngưỡng cài đặt (tối đa tính lại mỗi 25 giây để tiết kiệm pin/mạng)
+        let cfg = AppSettingsStore.shared.settings
+        if cfg.autoRerouteEnabled && !currentRoute.isOfflineFallback && !isRerouting && Date().timeIntervalSince(lastRerouteTime) > 25 {
             let minDistToPolyline = nearestDistanceToPolyline(from: locationManager.currentCoordinate)
-            if minDistToPolyline > 75 {
+            if minDistToPolyline > max(35.0, cfg.rerouteThresholdMeters) {
                 lastRerouteTime = Date()
                 VietnameseVoiceGuide.shared.speak("Đang tính lại lộ trình mới")
                 recalculateRoute(mode: currentRoute.mode)
@@ -430,7 +432,8 @@ struct ActiveNavigationView: View {
             let updated = await ValhallaRouteService.shared.computeRoute(
                 from: locationManager.currentCoordinate,
                 to: currentRoute.destination,
-                mode: mode
+                mode: mode,
+                settings: AppSettingsStore.shared.settings
             )
             currentRoute = updated
             currentStepIndex = 0
@@ -454,6 +457,10 @@ struct ActiveNavigationView: View {
     }
 
     private func formatShortDistance(_ meters: Double) -> String {
+        let unit = AppSettingsStore.shared.settings.distanceUnit
+        if unit == .imperial {
+            return unit.formatDistance(meters: meters)
+        }
         if meters >= 1000 {
             return String(format: "%.1f km", meters / 1000.0)
         }

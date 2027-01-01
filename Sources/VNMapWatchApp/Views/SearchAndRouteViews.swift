@@ -252,7 +252,7 @@ struct WatchRouteSelectionView: View {
                                 .font(.system(size: 19, weight: .bold))
                                 .foregroundColor(.green)
                             Spacer()
-                            Text(route.formattedDistance)
+                            Text(route.formattedDistance(unit: AppSettingsStore.shared.settings.distanceUnit))
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(.cyan)
                         }
@@ -286,7 +286,10 @@ struct WatchRouteSelectionView: View {
             .padding(.horizontal, 4)
         }
         .navigationTitle("Lộ trình")
-        .onAppear { calculateRoute() }
+        .onAppear {
+            selectedMode = AppSettingsStore.shared.settings.defaultTravelMode
+            calculateRoute()
+        }
     }
 
     private func calculateRoute() {
@@ -295,7 +298,8 @@ struct WatchRouteSelectionView: View {
             route = await ValhallaRouteService.shared.computeRoute(
                 from: origin,
                 to: destination,
-                mode: selectedMode
+                mode: selectedMode,
+                settings: AppSettingsStore.shared.settings
             )
             isCalculating = false
         }

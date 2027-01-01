@@ -1,0 +1,14 @@
+# Environment and secret files (never commit API keys)
+.env
+.env.*
+!.env.example
+Configs/Secrets.xcconfig
+
+# Xcode & build outputs
+VietDoWatch.xcodeproj/
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+*.xcuserstate
+.DS_Store
