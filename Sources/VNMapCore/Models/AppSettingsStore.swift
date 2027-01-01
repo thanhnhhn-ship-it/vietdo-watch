@@ -194,7 +194,7 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
     public var cdnBaseURLString: String
 
     public static let `default` = SyncedAppSettingsPayload(
-        mapEngine: .googleMaps,
+        mapEngine: .appleVector,
         googleMapType: .normal,
         mapColorScheme: .system,
         showTrafficLayer: true,

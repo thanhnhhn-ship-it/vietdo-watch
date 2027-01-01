@@ -72,14 +72,174 @@ public final class ValhallaRouteService {
 
         do {
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let parsed = Self.parseValhallaResponse(data: data, destination: destination, mode: mode) else {
-                return Self.offlineFallbackRoute(from: origin, to: destination, mode: mode)
+            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+               let parsed = Self.parseValhallaResponse(data: data, destination: destination, mode: mode) {
+                return parsed
             }
-            return parsed
         } catch {
-            return Self.offlineFallbackRoute(from: origin, to: destination, mode: mode)
+            // Tiếp tục thử OSRM miễn phí (hỗ trợ xuyên Việt >500km)
         }
+
+        if let osrmRoute = await computeOSRMFallbackRoute(from: origin, to: destination, mode: mode) {
+            return osrmRoute
+        }
+        return Self.offlineFallbackRoute(from: origin, to: destination, mode: mode)
+    }
+
+    /// Dự phòng trực tuyến miễn phí qua OSRM (hỗ trợ lộ trình xuyên Việt không cần API Key).
+    private func computeOSRMFallbackRoute(
+        from origin: CLLocationCoordinate2D,
+        to destination: VietnamPlace,
+        mode: TravelMode
+    ) async -> ComputedRoute? {
+        let profile = (mode == .walking) ? "foot" : "driving"
+        let urlStr = "https://router.project-osrm.org/route/v1/\(profile)/\(origin.longitude),\(origin.latitude);\(destination.longitude),\(destination.latitude)?overview=full&geometries=polyline&steps=true"
+        guard let url = URL(string: urlStr) else { return nil }
+
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 12
+        req.setValue("VietDoWatch/2.4", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let routes = json["routes"] as? [[String: Any]],
+                  let firstRoute = routes.first,
+                  let geometry = firstRoute["geometry"] as? String else {
+                return nil
+            }
+            let polyline = Self.decodePolyline5(geometry)
+            guard !polyline.isEmpty else { return nil }
+
+            let totalDist = (firstRoute["distance"] as? Double) ?? 0
+            let rawDuration = (firstRoute["duration"] as? Double) ?? 0
+            let totalDuration = (mode == .motorbike) ? rawDuration * 1.12 : rawDuration
+
+            var steps: [RouteStep] = []
+            if let legs = firstRoute["legs"] as? [[String: Any]] {
+                for leg in legs {
+                    guard let legSteps = leg["steps"] as? [[String: Any]] else { continue }
+                    for st in legSteps {
+                        let maneuver = st["maneuver"] as? [String: Any]
+                        let type = (maneuver?["type"] as? String) ?? ""
+                        let modifier = (maneuver?["modifier"] as? String) ?? ""
+                        let loc = maneuver?["location"] as? [Double]
+                        let streetName = (st["name"] as? String) ?? ""
+                        let stepDist = (st["distance"] as? Double) ?? 0
+                        let stepDur = (st["duration"] as? Double) ?? 0
+
+                        let instruction = Self.vietnameseOSRMInstruction(
+                            type: type,
+                            modifier: modifier,
+                            street: streetName
+                        )
+                        let kind = Self.mapOSRMManeuver(type: type, modifier: modifier)
+                        let lat = (loc?.count ?? 0) >= 2 ? loc![1] : destination.latitude
+                        let lon = (loc?.count ?? 0) >= 2 ? loc![0] : destination.longitude
+
+                        steps.append(RouteStep(
+                            instruction: instruction,
+                            streetName: streetName,
+                            distanceMeters: stepDist,
+                            durationSeconds: stepDur,
+                            maneuver: kind,
+                            latitude: lat,
+                            longitude: lon
+                        ))
+                    }
+                }
+            }
+
+            return ComputedRoute(
+                destination: destination,
+                mode: mode,
+                totalDistanceMeters: totalDist,
+                totalDurationSeconds: totalDuration,
+                polyline: polyline,
+                steps: steps,
+                isOfflineFallback: false
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    private static func vietnameseOSRMInstruction(type: String, modifier: String, street: String) -> String {
+        let onRoad = street.isEmpty ? "" : " vào \(street)"
+        switch type {
+        case "depart":
+            return "Xuất phát\(onRoad)"
+        case "arrive":
+            return "Đã tới điểm đến"
+        case "roundabout", "rotary":
+            return "Đi vào vòng xuyến\(onRoad)"
+        default:
+            break
+        }
+        switch modifier {
+        case "left": return "Rẽ trái\(onRoad)"
+        case "sharp left": return "Rẽ ngoặt trái\(onRoad)"
+        case "slight left": return "Chếch sang trái\(onRoad)"
+        case "right": return "Rẽ phải\(onRoad)"
+        case "sharp right": return "Rẽ ngoặt phải\(onRoad)"
+        case "slight right": return "Chếch sang phải\(onRoad)"
+        case "uturn": return "Quay đầu\(onRoad)"
+        default: return street.isEmpty ? "Đi thẳng" : "Đi thẳng theo \(street)"
+        }
+    }
+
+    private static func mapOSRMManeuver(type: String, modifier: String) -> ManeuverKind {
+        if type == "depart" { return .depart }
+        if type == "arrive" { return .arrive }
+        if type == "roundabout" || type == "rotary" { return .roundabout }
+        switch modifier {
+        case "left": return .turnLeft
+        case "sharp left": return .sharpLeft
+        case "slight left": return .slightLeft
+        case "right": return .turnRight
+        case "sharp right": return .sharpRight
+        case "slight right": return .slightRight
+        case "uturn": return .uTurn
+        default: return .straight
+        }
+    }
+
+    /// Giải mã chuỗi Polyline5 chuẩn của OSRM (độ chính xác 1e-5 độ).
+    public static func decodePolyline5(_ encoded: String) -> [RouteCoordinate] {
+        var coords: [RouteCoordinate] = []
+        let bytes = Array(encoded.utf8)
+        var index = 0
+        var lat = 0
+        var lon = 0
+
+        while index < bytes.count {
+            var shift = 0
+            var result = 0
+            var b = 0
+            repeat {
+                guard index < bytes.count else { break }
+                b = Int(bytes[index]) - 63
+                index += 1
+                result |= (b & 0x1F) << shift
+                shift += 5
+            } while b >= 0x20
+            lat += ((result & 1) != 0) ? ~(result >> 1) : (result >> 1)
+
+            shift = 0
+            result = 0
+            repeat {
+                guard index < bytes.count else { break }
+                b = Int(bytes[index]) - 63
+                index += 1
+                result |= (b & 0x1F) << shift
+                shift += 5
+            } while b >= 0x20
+            lon += ((result & 1) != 0) ? ~(result >> 1) : (result >> 1)
+
+            coords.append(RouteCoordinate(lat: Double(lat) / 1e5, lon: Double(lon) / 1e5))
+        }
+        return coords
     }
 
     private static func parseValhallaResponse(

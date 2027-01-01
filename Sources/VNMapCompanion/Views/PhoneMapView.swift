@@ -322,20 +322,17 @@ struct PhoneMapView: View {
         }
         switch cfg.mapEngine {
         case .googleMaps:
-            return "MapKit (Chờ Google Key)"
+            return "Bản đồ Miễn phí VN"
         case .appleVector:
-            return "Apple MapKit"
+            return "Apple MapKit VN"
         case .osmOffline:
-            return "OSM / Offline VN"
+            return "OSM Thời gian thực"
         }
     }
 
     private var activeAlertBannerText: String? {
         if let apiAlertMessage, !apiAlertMessage.isEmpty {
             return apiAlertMessage
-        }
-        if cfg.mapEngine == .googleMaps && !settingsStore.hasGoogleMapsAPIKey {
-            return "Chưa có Google Maps API Key — đang tạm hiển thị bản đồ Apple MapKit. Nhập API Key trong Cài đặt để bật Google Maps SDK & giao thông trực tiếp."
         }
         if cfg.mapEngine == .googleMaps && sdkManager.requiresRestartForNewKey {
             return "Bạn vừa cập nhật Google Maps API Key mới. Khởi động lại ứng dụng để Google Maps SDK áp dụng khóa mới."
@@ -708,6 +705,28 @@ struct PhoneMapView: View {
             }
             .background(.ultraThickMaterial, in: Capsule())
             .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
+
+            // Cập nhật độ chính xác bản đồ theo thời gian thực (1 chạm)
+            Button {
+                PhoneHaptics.medium()
+                location.start()
+                tileProvider.clearDiskCache()
+                if location.hasFix {
+                    moveCamera(to: location.currentCoordinate, zoom: max(mapZoom, 15.8))
+                }
+                if let place = selectedPlace {
+                    computeRoute(to: place)
+                }
+                showToast("Đã cập nhật GPS & làm mới bản đồ thời gian thực")
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.green, in: Circle())
+                    .shadow(color: Color.green.opacity(0.35), radius: 5, y: 2)
+            }
+            .accessibilityLabel("Cập nhật độ chính xác bản đồ thời gian thực")
 
             // Về vị trí GPS hiện tại
             Button {
