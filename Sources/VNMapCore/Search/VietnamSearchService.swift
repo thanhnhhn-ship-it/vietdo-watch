@@ -356,10 +356,19 @@ public final class VietnamSearchService {
     private static func normalizeVietnamAddressQuery(_ raw: String) -> (String, Bool) {
         let lower = stripVietnamese(raw)
         let explicitCities = ["ha noi", "hanoi", "ho chi minh", "tphcm", "tp hcm", "sai gon", "da nang", "hai phong", "can tho", "nha trang", "da lat", "hue", "vung tau", "binh duong", "dong nai"]
-        if explicitCities.contains(where: { lower.contains($0) }) {
-            return (raw, true)
+        let hasCity = explicitCities.contains(where: { lower.contains($0) })
+
+        // Quy đổi địa danh Quận 1..12 sang TP. Hồ Chí Minh phù hợp địa giới 2 cấp mới
+        if let regex = try? NSRegularExpression(pattern: ",?\\s*(quận|quan|q\\.?)\\s*(1[0-2]|[1-9])\\b", options: [.caseInsensitive]) {
+            let range = NSRange(raw.startIndex..., in: raw)
+            if regex.firstMatch(in: raw, range: range) != nil {
+                let stripped = regex.stringByReplacingMatches(in: raw, range: range, withTemplate: "")
+                    .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",")))
+                return (hasCity ? stripped : "\(stripped), Hồ Chí Minh", true)
+            }
         }
-        let hcmDistricts = ["quan 1", "quan 2", "quan 3", "quan 4", "quan 5", "quan 6", "quan 7", "quan 8", "quan 10", "quan 11", "quan 12", "binh thanh", "tan binh", "tan phu", "go vap", "phu nhuan", "thu duc"]
+        if hasCity { return (raw, true) }
+        let hcmDistricts = ["binh thanh", "tan binh", "tan phu", "go vap", "phu nhuan", "thu duc", "binh tan"]
         if hcmDistricts.contains(where: { lower.contains($0) }) {
             return ("\(raw), Hồ Chí Minh", true)
         }
