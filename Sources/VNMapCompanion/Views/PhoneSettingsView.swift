@@ -475,8 +475,8 @@ struct PhoneSettingsView: View {
                     }
                 }
 
-                // 7. Tác giả, Chủ quyền & Pháp lý Google Maps Platform
-                Section("Tác giả, Bản quyền & Pháp lý") {
+                // 7. Giới thiệu & Bản quyền
+                Section("Giới thiệu & Bản quyền") {
                     LabeledContent("Ứng dụng", value: "\(AppAuthorInfo.appName) v\(AppAuthorInfo.version)")
                     LabeledContent("Tác giả", value: AppAuthorInfo.authorName)
                     LabeledContent("Đơn vị", value: AppAuthorInfo.organization)

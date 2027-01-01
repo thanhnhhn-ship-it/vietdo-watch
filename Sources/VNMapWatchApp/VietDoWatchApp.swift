@@ -99,10 +99,6 @@ struct WatchRootView: View {
                                 Text("Z\(Int(zoomLevel.rounded())) • \(scaleLabel)")
                                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                                     .foregroundColor(.white)
-                                Text("Phạm Ngọc Thanh • Agribank")
-                                    .font(.system(size: 7.5, weight: .medium))
-                                    .foregroundColor(.green)
-                                    .lineLimit(1)
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
