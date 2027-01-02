@@ -2,16 +2,19 @@ import SwiftUI
 import CoreLocation
 import WatchKit
 
-/// Buồng lái dẫn đường chuyên biệt cho người đi XE MÁY tại Việt Nam (ViệtĐồ Moto HUD v6.5):
-/// - Trang 0 (Mặc định): Moto HUD 0.5 giây — Mũi tên KHỔNG LỒ 54pt + Khoảng cách 32pt đổi màu 3 cấp + Nhắc bật xi-nhan + Gợi ý làn đường xe máy + Cảnh báo Camera AI / Cấm xe máy P.104 / Mưa trơn + Chế độ Nắng Gắt Ngoài Trời.
-/// - Trang 1: Bản đồ 3D Xe máy tự động thu phóng theo tốc độ (Dynamic Speed Zoom: đi chậm soi rõ ngõ hẻm, đi nhanh mở tầm nhìn xa) + Khóa cảm ứng đi mưa.
-/// - Trang 2: Bảng điều khiển cỡ Găng tay (Nắng gắt, Khóa mưa, Loa mũ BH, Tìm nhanh Cây xăng / Sửa xe vá lốp / Ghim đỗ xe, Danh sách ngã rẽ & KẾT THÚC lớn).
+/// Buồng lái Dẫn đường WatchOS Ultra Pro v8.0 — Hội tụ tinh hoa Apple Maps, WorkOutDoors, Garmin ClimbPro, Beeline Moto II & VietMap Live:
+/// - Trang 0 (Mặc định): Ultra Glance HUD 0.4s (Mũi tên đổi màu 3 cấp, Nhắc bật xi-nhan, Sơ đồ 3 làn đường, Độ cao/Độ dốc ClimbPro, Cảnh báo P.104/P.110a/Camera AI/Ngập/Mưa, Giờ đến, Chế độ Nắng Gắt).
+/// - Trang 1: Bản đồ 3D trực tiếp + Tự zoom theo tốc độ + Xoay Digital Crown thủ công + Vệt Backtrack + Ghim QCVN 41 + Khóa mưa.
+/// - Trang 2: La bàn dẫn đường kiểu Beeline Moto II tối giản + Máy tính hành trình Garmin (Tốc độ TB/Max, Quãng đường, Độ dốc/Calo/Bước chân, Giờ đến) + Nút Backtrack quay lại đường cũ ngoại tuyến.
+/// - Trang 3: Bảng điều khiển cỡ găng tay + Báo cáo cộng đồng 1 chạm từ cổ tay (Camera/Ngập/Ùn tắc) + Pit-Stop Xe máy/Ô tô + Đổi 4 phương tiện + Danh sách ngã rẽ + KẾT THÚC.
 @MainActor
 struct ActiveNavigationView: View {
     @State private var currentRoute: ComputedRoute
     @ObservedObject var tileProvider: VietnamTileProvider
     @ObservedObject var locationManager: WatchLocationManager
     @ObservedObject private var roadIntelService = WatchRoadIntelService.shared
+    @StateObject private var breadcrumbRecorder = WatchBreadcrumbRecorder()
+    @StateObject private var tripComputer = WatchTripComputer()
     let theme: MapTheme
     var isLowBatteryMode: Bool = false
     let onStop: () -> Void
@@ -20,21 +23,21 @@ struct ActiveNavigationView: View {
 
     @State private var selectedPage: Int = 0
     @State private var currentStepIndex: Int = 0
-    @State private var zoomLevel: Double = 16.5
+    @State private var zoomLevel: Double = 16.4
+    @State private var crownZoomOverrideUntil: Date = .distantPast
     @State private var mapCenter: CLLocationCoordinate2D
     @State private var isMuted: Bool = false
     @State private var isRerouting: Bool = false
     @State private var rainGuardEnabled: Bool = false
     @State private var sunlightHighContrast: Bool = false
     @State private var autoSpeedZoomEnabled: Bool = true
-    @State private var rideStartTime: Date = Date()
     @State private var last300mStep: Int = -1
     @State private var last120mStep: Int = -1
     @State private var last35mStep: Int = -1
     @State private var lastRerouteTime: Date = .distantPast
     @State private var lastCameraSpokenId: String = ""
     @State private var lastOverspeedSpokenTime: Date = .distantPast
-    @State private var pitStopStatus: String?
+    @State private var actionFeedback: String?
 
     init(
         route: ComputedRoute,
@@ -55,19 +58,19 @@ struct ActiveNavigationView: View {
 
     private var activeSpeedLimit: Int {
         let limit = roadIntelService.effectiveSpeedLimit(for: currentRoute.mode)
-        return limit > 0 ? limit : 50
+        return limit > 0 ? limit : (currentRoute.mode == .car || currentRoute.mode == .motorbike ? 50 : 0)
     }
 
     private var isOverspeed: Bool {
         (currentRoute.mode == .car || currentRoute.mode == .motorbike) &&
+        activeSpeedLimit > 0 &&
         Int(locationManager.speedKmh.rounded()) > activeSpeedLimit + 3
     }
 
-    private var isMotorbikeForbidden: Bool {
+    private var isVehicleForbidden: Bool {
         (currentRoute.mode == .motorbike || currentRoute.mode == .bicycle) && roadIntelService.isMotorbikeForbiddenHere
     }
 
-    /// Đổi màu mũi tên theo độ gấp khoảng cách: >250m Xanh ngọc • 80–250m Vàng Đông Sơn • <80m Đỏ Son
     private var maneuverUrgencyColor: Color {
         if distanceToNextTurnMeters < 80 {
             return sunlightHighContrast ? Color(red: 0.82, green: 0.08, blue: 0.08) : Color(red: 0.98, green: 0.25, blue: 0.25)
@@ -88,28 +91,8 @@ struct ActiveNavigationView: View {
         }
     }
 
-    private var motoLaneHint: String {
-        switch activeStep.maneuver {
-        case .turnLeft, .sharpLeft, .uTurn:
-            return currentRoute.mode == .walking ? "Rẽ trái qua vạch sang đường" : "Áp sát làn trái • Bật xi-nhan trái"
-        case .slightLeft:
-            return "Giữ phía trái nhánh đường"
-        case .turnRight, .sharpRight:
-            return currentRoute.mode == .car ? "Chuyển làn phải • Xi-nhan phải" : "Giữ làn phải • Rẽ phải an toàn"
-        case .slightRight:
-            return "Đi chếch phải theo làn đường"
-        case .roundabout:
-            return "Vòng xuyến • Giảm tốc nhường xe bên trái"
-        case .arrive:
-            return "Sắp tới đích • Giảm tốc tấp lề phải"
-        default:
-            switch currentRoute.mode {
-            case .motorbike: return "Đi thẳng làn xe máy bên phải"
-            case .car: return "Giữ đúng làn ô tô • Đủ khoảng cách"
-            case .bicycle: return "Đi sát lề phải / làn xe đạp"
-            case .walking: return "Đi trên vỉa hè & vạch sang đường"
-            }
-        }
+    private var laneGuide: WatchLaneGuide {
+        WatchLaneGuide.evaluate(for: activeStep.maneuver, mode: currentRoute.mode)
     }
 
     private var activeStep: RouteStep {
@@ -133,12 +116,15 @@ struct ActiveNavigationView: View {
         return currentRoute.steps[nextIdx]
     }
 
-    private var distanceToNextTurnMeters: Double {
+    private var targetTurnCoordinate: CLLocationCoordinate2D {
         let nextIdx = min(currentStepIndex + 1, max(0, currentRoute.steps.count - 1))
-        let target = currentRoute.steps.indices.contains(nextIdx)
+        return currentRoute.steps.indices.contains(nextIdx)
             ? currentRoute.steps[nextIdx].coordinate
             : currentRoute.destination.coordinate
-        return WebMercator.distanceMeters(from: locationManager.currentCoordinate, to: target)
+    }
+
+    private var distanceToNextTurnMeters: Double {
+        WebMercator.distanceMeters(from: locationManager.currentCoordinate, to: targetTurnCoordinate)
     }
 
     private var remainingTotalMeters: Double {
@@ -147,13 +133,19 @@ struct ActiveNavigationView: View {
         return max(distanceToNextTurnMeters, distanceToNextTurnMeters + tailMeters)
     }
 
+    private var remainingDurationSeconds: Double {
+        let restSteps = currentRoute.steps.dropFirst(min(currentStepIndex + 1, currentRoute.steps.count))
+        let tailSecs = restSteps.reduce(0.0) { $0 + $1.durationSeconds }
+        return max(30, tailSecs + activeStep.durationSeconds * min(1.0, distanceToNextTurnMeters / max(30, activeStep.distanceMeters)))
+    }
+
     private var turnProximityProgress: Double {
         let clamped = min(max(distanceToNextTurnMeters, 0), 300)
         return 1.0 - (clamped / 300.0)
     }
 
     private var needsRestBreak: Bool {
-        Date().timeIntervalSince(rideStartTime) >= 90 * 60
+        tripComputer.elapsedSeconds >= 90 * 60
     }
 
     var body: some View {
@@ -162,24 +154,30 @@ struct ActiveNavigationView: View {
                 alwaysOnOLEDView
             } else {
                 TabView(selection: $selectedPage) {
-                    // Trang 0 (Mặc định): Moto HUD 0.5 giây siêu trực quan cho người đi xe máy
-                    motoGlanceCockpitPage
+                    // Trang 0 (Mặc định): Ultra Glance HUD 0.4s — Làn đường, Xi-nhan, Độ dốc, Cảnh báo thông minh
+                    ultraGlanceHUDPage
                         .tag(0)
 
-                    // Trang 1: Bản đồ 3D trực tiếp tự động zoom theo tốc độ xe máy + Khóa mưa
-                    unifiedGlance3DPage
+                    // Trang 1: Bản đồ 3D + Digital Crown Zoom + Vệt Backtrack + Biển báo QCVN 41
+                    live3DMapPage
                         .tag(1)
 
-                    // Trang 2: Điều khiển cỡ găng tay + Pit-Stop Xe máy + Danh sách ngã rẽ + Thoát
-                    stepsAndControlsPage
+                    // Trang 2: La bàn Beeline Moto II + Máy tính hành trình Garmin + Backtrack ngoại tuyến
+                    beelineCompassAndTelemetryPage
                         .tag(2)
+
+                    // Trang 3: Điều khiển cỡ găng tay + Báo cáo cộng đồng từ cổ tay + Pit-Stop + Thoát
+                    gloveCommandDeckPage
+                        .tag(3)
                 }
                 .tabViewStyle(.page)
             }
         }
         .navigationBarBackButtonHidden(true)
         .onAppear {
-            rideStartTime = Date()
+            tripComputer.startNewTrip()
+            breadcrumbRecorder.reset()
+            breadcrumbRecorder.record(locationManager.currentCoordinate)
             locationManager.setNavigationBackgroundMode(true)
             WatchAlwaysOnSessionManager.shared.startIfNeeded()
             VietnameseVoiceGuide.shared.configureHelmetAudioSession()
@@ -196,13 +194,13 @@ struct ActiveNavigationView: View {
         }
     }
 
-    // MARK: - Always-On Display & Siêu tiết kiệm pin (<15%): nhìn lướt 0.5s khi tay đang cầm ghi-đông!
+    // MARK: - Always-On OLED & Tiết kiệm pin (<15%): nhìn lướt 0.4s
     private var alwaysOnOLEDView: some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { _ in
             VStack(spacing: 5) {
                 HStack(spacing: 4) {
                     Circle().fill(isLowBatteryMode ? Color.orange : Color.green).frame(width: 6, height: 6)
-                    Text(isLowBatteryMode ? "⚡ TIẾT KIỆM PIN • XE MÁY" : "MOTO HUD • LUÔN SÁNG")
+                    Text(isLowBatteryMode ? "⚡ TIẾT KIỆM PIN • v8.0" : "VIỆTĐỒ ULTRA • LUÔN SÁNG")
                         .font(.system(size: 8.5, weight: .heavy))
                         .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
                 }
@@ -232,18 +230,18 @@ struct ActiveNavigationView: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
 
-                HStack(spacing: 6) {
-                    Text(isMotorbikeForbidden ? "⛔ P.104" : "P.127: \(activeSpeedLimit)")
+                HStack(spacing: 5) {
+                    Text(isVehicleForbidden ? "⛔ CẤM" : (activeSpeedLimit > 0 ? "P.127: \(activeSpeedLimit)" : currentRoute.mode.displayName))
                         .font(.system(size: 10, weight: .heavy))
-                        .foregroundColor(isMotorbikeForbidden || isOverspeed ? .red : Color(red: 0.96, green: 0.77, blue: 0.19))
+                        .foregroundColor(isVehicleForbidden || isOverspeed ? .red : Color(red: 0.96, green: 0.77, blue: 0.19))
                     Text("•").foregroundColor(.gray)
                     Text("\(Int(locationManager.speedKmh.rounded())) km/h")
-                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
                         .foregroundColor(isOverspeed ? .red : .cyan)
                     Text("•").foregroundColor(.gray)
-                    Text(currentRoute.formattedDuration)
+                    Text(WatchTripComputer.arrivalClockString(remainingSeconds: remainingDurationSeconds))
                         .font(.system(size: 10.5, weight: .bold))
-                        .foregroundColor(.white.opacity(0.88))
+                        .foregroundColor(.white.opacity(0.9))
                 }
             }
             .padding(.horizontal, 8)
@@ -253,8 +251,8 @@ struct ActiveNavigationView: View {
         }
     }
 
-    // MARK: - Trang 0 (Mặc định): Moto HUD 0.5 giây — Tối ưu tuyệt đối cho người lái xe máy!
-    private var motoGlanceCockpitPage: some View {
+    // MARK: - Trang 0: Ultra Glance HUD 0.4s (Sơ đồ 3 làn đường • Độ dốc ClimbPro • Giờ đến • Chế độ Nắng gắt)
+    private var ultraGlanceHUDPage: some View {
         let bgColor = sunlightHighContrast ? Color(red: 0.98, green: 0.97, blue: 0.92) : Color.black
         let primaryText = sunlightHighContrast ? Color.black : Color.white
         let secondaryText = sunlightHighContrast ? Color(red: 0.22, green: 0.22, blue: 0.24) : Color.white.opacity(0.84)
@@ -264,41 +262,36 @@ struct ActiveNavigationView: View {
             bgColor.ignoresSafeArea()
 
             VStack(spacing: 4) {
-                // 1. DẢI CẢNH BÁO THÔNG MINH XE MÁY (P.104 Cấm xe máy / Camera AI / Mưa trơn / Nghỉ ngơi)
-                motoSmartAlertBanner
+                // 1. DẢI CẢNH BÁO THÔNG MINH (P.104 / P.110a / Camera AI / Ngập / Mưa / Độ dốc ClimbPro)
+                smartAlertOrClimbRibbon
 
-                // 2. KHỐI MŨI TÊN KHỔNG LỒ + KHOẢNG CÁCH SIÊU TO (Nhấn hoặc Double Tap = Đọc lại qua mũ BH)
+                // 2. KHỐI MŨI TÊN KHỔNG LỒ + KHOẢNG CÁCH + SƠ ĐỒ 3 LÀN ĐƯỜNG TRỰC QUAN (Double Tap = Đọc lại)
                 Button {
                     WKInterfaceDevice.current().play(.click)
                     announceCurrentStep()
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 7) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 14)
                                 .fill(maneuverUrgencyColor.opacity(sunlightHighContrast ? 0.16 : 0.22))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14)
-                                        .stroke(maneuverUrgencyColor, lineWidth: 2)
-                                )
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(maneuverUrgencyColor, lineWidth: 2))
                             Image(systemName: activeStep.maneuver.symbolName)
-                                .font(.system(size: 38, weight: .black))
+                                .font(.system(size: 36, weight: .black))
                                 .foregroundColor(maneuverUrgencyColor)
                         }
-                        .frame(width: 56, height: 56)
+                        .frame(width: 54, height: 54)
 
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(formatShortDistance(distanceToNextTurnMeters))
-                                .font(.system(size: 29, weight: .black, design: .rounded))
+                                .font(.system(size: 28, weight: .black, design: .rounded))
                                 .foregroundColor(maneuverUrgencyColor)
                                 .minimumScaleFactor(0.75)
                                 .lineLimit(1)
 
                             if shouldShowTurnSignalCue {
                                 HStack(spacing: 3) {
-                                    Image(systemName: "lightbulb.max.fill")
-                                        .font(.system(size: 8.5, weight: .black))
-                                    Text("BẬT XI-NHAN")
-                                        .font(.system(size: 9, weight: .black))
+                                    Image(systemName: "lightbulb.max.fill").font(.system(size: 8.5, weight: .black))
+                                    Text("BẬT XI-NHAN").font(.system(size: 9, weight: .black))
                                 }
                                 .foregroundColor(.black)
                                 .padding(.horizontal, 5)
@@ -306,10 +299,16 @@ struct ActiveNavigationView: View {
                                 .background(Color(red: 0.99, green: 0.85, blue: 0.22))
                                 .clipShape(Capsule())
                             } else {
-                                Text(motoLaneHint)
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundColor(secondaryText)
-                                    .lineLimit(1)
+                                // Sơ đồ 3 làn đường trực quan kiểu Apple Maps / VietMap Live
+                                HStack(spacing: 4) {
+                                    laneChevron(symbol: "arrow.up.left", active: laneGuide.leftActive)
+                                    laneChevron(symbol: "arrow.up", active: laneGuide.centerActive)
+                                    laneChevron(symbol: "arrow.up.right", active: laneGuide.rightActive)
+                                    Text(laneGuide.caption)
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundColor(secondaryText)
+                                        .lineLimit(1)
+                                }
                             }
                         }
                         Spacer(minLength: 0)
@@ -318,7 +317,7 @@ struct ActiveNavigationView: View {
                 .buttonStyle(.plain)
                 .modifier(WatchDoubleTapModifier())
 
-                // 3. THANH TIẾN ĐỘ ÁP SÁT NGÃ RẼ DÀY 6PT
+                // 3. THANH TIẾN ĐỘ ÁP SÁT NGÃ RẼ 6PT
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(cardBg)
@@ -327,12 +326,12 @@ struct ActiveNavigationView: View {
                             .frame(width: max(10, g.size.width * turnProximityProgress))
                     }
                 }
-                .frame(height: 6)
+                .frame(height: 5.5)
 
                 // 4. TÊN ĐƯỜNG RẼ IN ĐẬM + NGÃ RẼ KẾ TIẾP
                 VStack(alignment: .leading, spacing: 2) {
                     Text(activeStep.streetName.isEmpty ? activeStep.instruction : activeStep.streetName)
-                        .font(.system(size: 14.5, weight: .heavy))
+                        .font(.system(size: 14, weight: .heavy))
                         .foregroundColor(primaryText)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -360,29 +359,27 @@ struct ActiveNavigationView: View {
 
                 Spacer(minLength: 0)
 
-                // 5. THANH CHÂN TRANG TỐC ĐỘ P.127 + KM/H + ETA + NÚT NẮNG GẮT & KHÓA MƯA CỠ LỚN
+                // 5. THANH CHÂN TRANG TỐC ĐỘ P.127 + GIỜ ĐẾN (ETA) + NÚT NẮNG GẮT & BẢN ĐỒ 3D
                 HStack(spacing: 4) {
-                    // Biển P.127 hoặc P.104 Cấm xe máy
                     ZStack {
                         Circle().fill(Color.white).frame(width: 24, height: 24)
                         Circle().stroke(Color.red, lineWidth: 2.8).frame(width: 24, height: 24)
-                        Text(isMotorbikeForbidden ? "CẤM" : "\(activeSpeedLimit)")
-                            .font(.system(size: isMotorbikeForbidden ? 6.5 : (activeSpeedLimit >= 100 ? 7.5 : 9.5), weight: .black))
-                            .foregroundColor(isMotorbikeForbidden ? .red : .black)
+                        Text(isVehicleForbidden ? "CẤM" : (activeSpeedLimit > 0 ? "\(activeSpeedLimit)" : currentRoute.mode == .bicycle ? "ĐẠP" : "BỘ"))
+                            .font(.system(size: isVehicleForbidden || activeSpeedLimit == 0 ? 6.5 : (activeSpeedLimit >= 100 ? 7.5 : 9.5), weight: .black))
+                            .foregroundColor(isVehicleForbidden ? .red : .black)
                     }
 
                     VStack(alignment: .leading, spacing: -1) {
                         Text("\(Int(locationManager.speedKmh.rounded())) km/h")
                             .font(.system(size: 11.5, weight: .black, design: .rounded))
                             .foregroundColor(isOverspeed ? .red : primaryText)
-                        Text("\(currentRoute.formattedDuration) • \(formatShortDistance(remainingTotalMeters))")
+                        Text("Đến \(WatchTripComputer.arrivalClockString(remainingSeconds: remainingDurationSeconds)) • \(formatShortDistance(remainingTotalMeters))")
                             .font(.system(size: 8.5, weight: .bold))
                             .foregroundColor(secondaryText)
                     }
 
                     Spacer(minLength: 0)
 
-                    // Nút 1 chạm bật/tắt Chế độ Nắng Gắt (chống lóa ngoài trời)
                     Button {
                         WKInterfaceDevice.current().play(.click)
                         sunlightHighContrast.toggle()
@@ -390,13 +387,12 @@ struct ActiveNavigationView: View {
                         Image(systemName: sunlightHighContrast ? "sun.max.fill" : "moon.stars.fill")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(sunlightHighContrast ? .black : Color(red: 0.99, green: 0.85, blue: 0.22))
-                            .frame(width: 28, height: 28)
+                            .frame(width: 27, height: 27)
                             .background(sunlightHighContrast ? Color(red: 0.99, green: 0.85, blue: 0.22) : Color.white.opacity(0.14))
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
 
-                    // Nút chuyển nhanh sang Bản đồ 3D
                     Button {
                         WKInterfaceDevice.current().play(.click)
                         selectedPage = 1
@@ -404,7 +400,7 @@ struct ActiveNavigationView: View {
                         Image(systemName: "map.fill")
                             .font(.system(size: 11.5, weight: .bold))
                             .foregroundColor(.white)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 27, height: 27)
                             .background(Color(red: 0.74, green: 0.11, blue: 0.11))
                             .clipShape(Circle())
                     }
@@ -413,9 +409,7 @@ struct ActiveNavigationView: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
                 .background(isOverspeed ? Color.red.opacity(0.28) : cardBg)
-                .overlay(
-                    Capsule().stroke(isOverspeed ? Color.red : Color.clear, lineWidth: 1.2)
-                )
+                .overlay(Capsule().stroke(isOverspeed ? Color.red : Color.clear, lineWidth: 1.2))
                 .clipShape(Capsule())
             }
             .padding(.horizontal, 5)
@@ -424,14 +418,19 @@ struct ActiveNavigationView: View {
         }
     }
 
+    private func laneChevron(symbol: String, active: Bool) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 9.5, weight: .black))
+            .foregroundColor(active ? maneuverUrgencyColor : Color.gray.opacity(0.45))
+    }
+
     @ViewBuilder
-    private var motoSmartAlertBanner: some View {
-        if isMotorbikeForbidden {
+    private var smartAlertOrClimbRibbon: some View {
+        if isVehicleForbidden {
             HStack(spacing: 4) {
-                Image(systemName: "nosign")
-                    .font(.system(size: 10, weight: .black))
-                Text("P.104 CẤM XE MÁY • CHUYỂN HƯỚNG!")
-                    .font(.system(size: 9, weight: .black))
+                Image(systemName: "nosign").font(.system(size: 10, weight: .black))
+                Text(currentRoute.mode == .bicycle ? "P.110a CẤM XE ĐẠP • ĐI ĐƯỜNG GOM!" : "P.104 CẤM XE MÁY • CHUYỂN HƯỚNG!")
+                    .font(.system(size: 8.8, weight: .black))
                     .lineLimit(1)
             }
             .foregroundColor(.white)
@@ -441,7 +440,7 @@ struct ActiveNavigationView: View {
             .background(Color.red)
             .clipShape(Capsule())
         } else if let alertHit = roadIntelService.priorityMotoAlert(from: locationManager.currentCoordinate, maxMeters: 450) {
-            let isCameraOrBan = alertHit.alert.kind == "camera" || alertHit.alert.kind == "no_motorbike"
+            let isHigh = ["camera", "no_motorbike", "no_bicycle", "flood", "traffic_jam"].contains(alertHit.alert.kind)
             HStack(spacing: 4) {
                 Text(alertHit.alert.signCode)
                     .font(.system(size: 8.5, weight: .black))
@@ -458,7 +457,7 @@ struct ActiveNavigationView: View {
             }
             .padding(.vertical, 3)
             .padding(.horizontal, 6)
-            .background(isCameraOrBan ? Color(red: 0.72, green: 0.08, blue: 0.08) : Color(red: 0.12, green: 0.28, blue: 0.56))
+            .background(isHigh ? Color(red: 0.72, green: 0.08, blue: 0.08) : Color(red: 0.12, green: 0.28, blue: 0.56))
             .clipShape(Capsule())
         } else if let w = roadIntelService.weather, w.isRainingOrWet {
             Button {
@@ -466,8 +465,7 @@ struct ActiveNavigationView: View {
                 rainGuardEnabled.toggle()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "cloud.rain.fill")
-                        .font(.system(size: 9.5, weight: .bold))
+                    Image(systemName: "cloud.rain.fill").font(.system(size: 9.5, weight: .bold))
                     Text("\(w.label) • \(rainGuardEnabled ? "Đã khóa mưa" : "Chạm khóa mưa")")
                         .font(.system(size: 9, weight: .bold))
                         .lineLimit(1)
@@ -480,11 +478,25 @@ struct ActiveNavigationView: View {
                 .clipShape(Capsule())
             }
             .buttonStyle(.plain)
+        } else if abs(tripComputer.gradePercent) >= 3.0 {
+            // Cảnh báo độ dốc ClimbPro mini cho xe máy/xe đạp leo đèo
+            HStack(spacing: 4) {
+                Image(systemName: tripComputer.gradePercent > 0 ? "arrow.up.right" : "arrow.down.right")
+                    .font(.system(size: 9.5, weight: .black))
+                Text(String(format: "⛰️ %+.0fm • Độ dốc %.0f%%", tripComputer.elevationMeters, tripComputer.gradePercent))
+                    .font(.system(size: 9, weight: .heavy))
+                    .lineLimit(1)
+            }
+            .foregroundColor(.black)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 3)
+            .padding(.horizontal, 6)
+            .background(Color(red: 0.99, green: 0.85, blue: 0.22))
+            .clipShape(Capsule())
         } else if needsRestBreak {
             HStack(spacing: 4) {
-                Image(systemName: "cup.and.saucer.fill")
-                    .font(.system(size: 9.5, weight: .bold))
-                Text("Đã lái >90p • Nghỉ ngơi 5 phút cho an toàn")
+                Image(systemName: "cup.and.saucer.fill").font(.system(size: 9.5, weight: .bold))
+                Text("Đã lái >90p • Nghỉ 5 phút cho an toàn")
                     .font(.system(size: 8.5, weight: .bold))
                     .lineLimit(1)
             }
@@ -497,8 +509,8 @@ struct ActiveNavigationView: View {
         }
     }
 
-    // MARK: - Trang 1: Bản đồ 3D Xe máy tự động zoom theo tốc độ + Khóa chống mưa
-    private var unifiedGlance3DPage: some View {
+    // MARK: - Trang 1: Bản đồ 3D trực tiếp + Digital Crown Smart Zoom + Vệt Backtrack + Ghim QCVN 41
+    private var live3DMapPage: some View {
         ZStack {
             WatchMapCanvasView(
                 tileProvider: tileProvider,
@@ -508,14 +520,28 @@ struct ActiveNavigationView: View {
                 userLocation: locationManager.currentCoordinate,
                 userHeading: locationManager.headingDegrees,
                 routePolyline: currentRoute.polyline,
+                breadcrumbTrail: breadcrumbRecorder.points,
+                roadAlerts: roadIntelService.roadAlerts,
                 destination: currentRoute.destination,
                 interactive: !rainGuardEnabled,
                 is3DMode: true
             )
+            .focusable(true)
+            .digitalCrownRotation(
+                $zoomLevel,
+                from: 12.5,
+                through: 18.0,
+                by: 0.35,
+                sensitivity: .medium,
+                isContinuous: false,
+                isHapticFeedbackEnabled: true
+            )
+            .onChange(of: zoomLevel) { _, _ in
+                crownZoomOverrideUntil = Date().addingTimeInterval(8.0)
+            }
             .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Bảng mũi tên rẽ lớn + Nhắc xi-nhan phía trên bản đồ 3D
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 7) {
                         Button {
@@ -542,7 +568,6 @@ struct ActiveNavigationView: View {
                         }
                         Spacer(minLength: 0)
 
-                        // Chế độ đi mưa: nhấn giữ 0.9s mới thoát để tránh nước mưa/găng tay bấm nhầm
                         Image(systemName: rainGuardEnabled ? "lock.fill" : "xmark")
                             .font(.system(size: 11, weight: .heavy))
                             .foregroundColor(.white)
@@ -589,12 +614,11 @@ struct ActiveNavigationView: View {
 
                 Spacer()
 
-                // Dải tốc độ P.127 + Nút Khóa mưa + Loa mũ BH
                 HStack(spacing: 4) {
                     ZStack {
                         Circle().fill(Color.white).frame(width: 22, height: 22)
                         Circle().stroke(Color.red, lineWidth: 2.5).frame(width: 22, height: 22)
-                        Text("\(activeSpeedLimit)")
+                        Text(activeSpeedLimit > 0 ? "\(activeSpeedLimit)" : "VN")
                             .font(.system(size: activeSpeedLimit >= 100 ? 7.5 : 9, weight: .heavy))
                             .foregroundColor(.black)
                     }
@@ -603,7 +627,7 @@ struct ActiveNavigationView: View {
                         .font(.system(size: 12.5, weight: .heavy, design: .rounded))
                         .foregroundColor(isOverspeed ? .red : .white)
 
-                    Text("• \(currentRoute.formattedDuration)")
+                    Text("• \(WatchTripComputer.arrivalClockString(remainingSeconds: remainingDurationSeconds))")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
 
@@ -648,9 +672,145 @@ struct ActiveNavigationView: View {
         }
     }
 
-    // MARK: - Trang 2: Điều khiển cỡ Găng tay + Pit-Stop Xe máy + Danh sách ngã rẽ + KẾT THÚC lớn
-    private var stepsAndControlsPage: some View {
+    // MARK: - Trang 2: La bàn Beeline Moto II tối giản + Máy tính hành trình Garmin + Backtrack ngoại tuyến
+    private var beelineCompassAndTelemetryPage: some View {
+        let targetBearing = WatchBearingMath.bearingDegrees(from: locationManager.currentCoordinate, to: targetTurnCoordinate)
+        let arrowAngle = WatchBearingMath.relativeArrowDegrees(targetBearing: targetBearing, currentHeading: locationManager.headingDegrees)
+
+        return ScrollView {
+            VStack(spacing: 7) {
+                Text("LA BÀN BEELINE • HÀNH TRÌNH")
+                    .font(.system(size: 8.5, weight: .heavy))
+                    .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
+
+                // Vòng la bàn Beeline Moto II tối giản — nhìn 0.3s biết ngay hướng tới đích
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.18), lineWidth: 5)
+                        .frame(width: 96, height: 96)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(max(0.08, turnProximityProgress)))
+                        .stroke(maneuverUrgencyColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 96, height: 96)
+
+                    Image(systemName: "location.north.fill")
+                        .font(.system(size: 38, weight: .black))
+                        .foregroundColor(maneuverUrgencyColor)
+                        .rotationEffect(.degrees(arrowAngle))
+                        .animation(.easeOut(duration: 0.25), value: arrowAngle)
+
+                    VStack {
+                        Spacer()
+                        Text(formatShortDistance(distanceToNextTurnMeters))
+                            .font(.system(size: 11, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Color.black.opacity(0.85))
+                            .clipShape(Capsule())
+                    }
+                    .frame(height: 100)
+                }
+
+                // Lưới 4 ô thông số hành trình chuẩn Garmin Epix Pro
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                    telemetryTile(
+                        title: "TB / MAX",
+                        value: "\(Int(tripComputer.averageSpeedKmh.rounded()))/\(Int(tripComputer.maxSpeedKmh.rounded()))",
+                        unit: "km/h",
+                        color: .cyan
+                    )
+                    telemetryTile(
+                        title: "ĐÃ ĐI",
+                        value: formatShortDistance(tripComputer.distanceMeters),
+                        unit: "Đến \(WatchTripComputer.arrivalClockString(remainingSeconds: remainingDurationSeconds))",
+                        color: .green
+                    )
+                    telemetryTile(
+                        title: currentRoute.mode == .walking ? "BƯỚC CHÂN" : "ĐỘ CAO / DỐC",
+                        value: currentRoute.mode == .walking
+                            ? "\(tripComputer.estimatedSteps)"
+                            : String(format: "+%.0fm", tripComputer.elevationMeters),
+                        unit: currentRoute.mode == .walking
+                            ? "\(tripComputer.estimatedCalories(for: .walking)) kcal"
+                            : String(format: "Dốc %.0f%%", tripComputer.gradePercent),
+                        color: Color(red: 0.99, green: 0.85, blue: 0.22)
+                    )
+                    telemetryTile(
+                        title: currentRoute.mode == .bicycle ? "CALO ĐẠP" : "VẾT GPS",
+                        value: currentRoute.mode == .bicycle
+                            ? "\(tripComputer.estimatedCalories(for: .bicycle))"
+                            : "\(breadcrumbRecorder.points.count)",
+                        unit: currentRoute.mode == .bicycle ? "kcal" : "điểm Backtrack",
+                        color: .orange
+                    )
+                }
+
+                // Nút Backtrack 1 chạm quay lại chính xác đường cũ (100% ngoại tuyến)
+                Button {
+                    if let backRoute = breadcrumbRecorder.buildBacktrackRoute(mode: currentRoute.mode) {
+                        WKInterfaceDevice.current().play(.success)
+                        currentRoute = backRoute
+                        currentStepIndex = 0
+                        selectedPage = 1
+                        VietnameseVoiceGuide.shared.speak("Bắt đầu chế độ Backtrack quay lại điểm xuất phát.")
+                    } else {
+                        WKInterfaceDevice.current().play(.retry)
+                        actionFeedback = "Cần di chuyển thêm để ghi vết Backtrack"
+                    }
+                } label: {
+                    Label("Quay lại đường cũ (Backtrack)", systemImage: "arrow.uturn.backward.circle.fill")
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color(red: 0.08, green: 0.56, blue: 0.36))
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+        }
+        .background(Color.black)
+    }
+
+    private func telemetryTile(title: String, value: String, unit: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.system(size: 7.5, weight: .heavy))
+                .foregroundColor(.gray)
+            Text(value)
+                .font(.system(size: 13.5, weight: .black, design: .rounded))
+                .foregroundColor(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(unit)
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundColor(.white.opacity(0.75))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .background(Color.white.opacity(0.09))
+        .cornerRadius(9)
+    }
+
+    // MARK: - Trang 3: Điều khiển cỡ găng tay + Báo cáo cộng đồng từ cổ tay + Pit-Stop + Đổi 4 phương tiện
+    private var gloveCommandDeckPage: some View {
         List {
+            Section("Báo cáo cộng đồng 1 chạm") {
+                if let actionFeedback {
+                    Text(actionFeedback)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.yellow)
+                }
+                HStack(spacing: 5) {
+                    wristReportButton(title: "Camera", icon: "camera.metering.spot", kind: "camera", tint: .blue)
+                    wristReportButton(title: "Ngập", icon: "water.waves", kind: "flood", tint: .cyan)
+                    wristReportButton(title: "Ùn tắc", icon: "car.2.fill", kind: "traffic_jam", tint: .red)
+                }
+            }
+
             Section("Điều khiển nhanh (Cỡ găng tay)") {
                 HStack(spacing: 6) {
                     Button {
@@ -660,10 +820,9 @@ struct ActiveNavigationView: View {
                     } label: {
                         VStack(spacing: 2) {
                             Image(systemName: sunlightHighContrast ? "sun.max.fill" : "moon.fill")
-                            Text(sunlightHighContrast ? "Nắng: BẬT" : "Nắng gắt")
-                                .font(.system(size: 9.5, weight: .bold))
+                            Text(sunlightHighContrast ? "Nắng: BẬT" : "Nắng gắt").font(.system(size: 9.5, weight: .bold))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .frame(maxWidth: .infinity, minHeight: 40)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(sunlightHighContrast ? .yellow : .gray)
@@ -674,10 +833,9 @@ struct ActiveNavigationView: View {
                     } label: {
                         VStack(spacing: 2) {
                             Image(systemName: rainGuardEnabled ? "drop.fill" : "drop")
-                            Text(rainGuardEnabled ? "Mưa: KHÓA" : "Khóa mưa")
-                                .font(.system(size: 9.5, weight: .bold))
+                            Text(rainGuardEnabled ? "Mưa: KHÓA" : "Khóa mưa").font(.system(size: 9.5, weight: .bold))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .frame(maxWidth: .infinity, minHeight: 40)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(rainGuardEnabled ? .cyan : .gray)
@@ -691,10 +849,9 @@ struct ActiveNavigationView: View {
                     } label: {
                         VStack(spacing: 2) {
                             Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            Text(isMuted ? "Loa: TẮT" : "Loa BH")
-                                .font(.system(size: 9.5, weight: .bold))
+                            Text(isMuted ? "Loa: TẮT" : "Loa BH").font(.system(size: 9.5, weight: .bold))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .frame(maxWidth: .infinity, minHeight: 40)
                     }
                     .buttonStyle(.bordered)
                     .tint(isMuted ? .gray : .blue)
@@ -705,49 +862,61 @@ struct ActiveNavigationView: View {
                     } label: {
                         VStack(spacing: 2) {
                             Image(systemName: "arrow.clockwise")
-                            Text("Đọc lại")
-                                .font(.system(size: 9.5, weight: .bold))
+                            Text("Đọc lại").font(.system(size: 9.5, weight: .bold))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .frame(maxWidth: .infinity, minHeight: 40)
                     }
                     .buttonStyle(.bordered)
                     .tint(.green)
                 }
 
                 Toggle(isOn: $autoSpeedZoomEnabled) {
-                    Text("Tự zoom theo tốc độ")
-                        .font(.system(size: 11.5, weight: .semibold))
+                    Text("Tự zoom theo tốc độ").font(.system(size: 11.5, weight: .semibold))
                 }
             }
 
-            Section("Trạm dừng xe máy (Pit-Stop)") {
-                if let pitStopStatus {
-                    Text(pitStopStatus)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.yellow)
-                }
+            Section("Trạm dừng nhanh (Pit-Stop)") {
                 Button {
                     routeToQuickPitStop(query: "Cây xăng")
                 } label: {
-                    Label("⛽ Tìm Cây xăng gần nhất", systemImage: "fuelpump.fill")
+                    Label("⛽ Cây xăng gần nhất", systemImage: "fuelpump.fill")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.orange)
                 }
                 Button {
                     routeToQuickPitStop(query: "Sửa xe máy")
                 } label: {
-                    Label("🔧 Sửa xe / Vá lốp gần nhất", systemImage: "wrench.and.screwdriver.fill")
+                    Label("🔧 Sửa xe / Vá lốp", systemImage: "wrench.and.screwdriver.fill")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.cyan)
                 }
                 Button {
                     WKInterfaceDevice.current().play(.success)
                     let saved = SavedPlacesStore.shared.saveParkedLocation(coordinate: locationManager.currentCoordinate)
-                    pitStopStatus = "Đã ghim 🅿️ \(saved.name)"
+                    actionFeedback = "Đã ghim 🅿️ \(saved.name)"
                 } label: {
-                    Label("🅿️ Ghim vị trí đỗ xe ngay", systemImage: "parkingsign.circle.fill")
+                    Label("🅿️ Ghim vị trí đỗ xe", systemImage: "parkingsign.circle.fill")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.blue)
+                }
+            }
+
+            Section("Đổi 4 phương tiện nhanh") {
+                ForEach(TravelMode.allCases) { mode in
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        recalculateRoute(mode: mode)
+                    } label: {
+                        HStack {
+                            Image(systemName: mode.symbolName)
+                                .foregroundColor(mode == currentRoute.mode ? .green : .secondary)
+                            Text(mode.displayName).font(.system(size: 12, weight: .semibold))
+                            Spacer()
+                            if mode == currentRoute.mode {
+                                Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -798,48 +967,78 @@ struct ActiveNavigationView: View {
         }
     }
 
-    // MARK: - Logic bám tuyến, tự động zoom theo tốc độ xe máy & cảnh báo Camera AI / Quá tốc độ
+    private func wristReportButton(title: String, icon: String, kind: String, tint: Color) -> some View {
+        Button {
+            WKInterfaceDevice.current().play(.start)
+            actionFeedback = "Đang gửi \(title)..."
+            let coord = locationManager.currentCoordinate
+            Task {
+                let msg = await WatchCommunityReportService.shared.submitReport(kind: kind, at: coord)
+                actionFeedback = msg
+                WKInterfaceDevice.current().play(.success)
+                roadIntelService.refreshIfNeeded(at: coord, force: true)
+            }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 12, weight: .bold))
+                Text(title).font(.system(size: 8.5, weight: .heavy))
+            }
+            .frame(maxWidth: .infinity, minHeight: 38)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(tint)
+    }
+
+    // MARK: - Logic bám tuyến, Backtrack, TripComputer, Auto Speed Zoom & Cảnh báo thời gian thực
     private func handleLocationTick() {
-        mapCenter = locationManager.currentCoordinate
+        let coord = locationManager.currentCoordinate
+        mapCenter = coord
+        breadcrumbRecorder.record(coord)
+        tripComputer.update(coordinate: coord, speedKmh: locationManager.speedKmh, altitudeMeters: locationManager.altitudeMeters)
+
         let dist = distanceToNextTurnMeters
         let speed = locationManager.speedKmh
 
-        // 1. Tự động thu phóng bản đồ theo tốc độ xe máy (Dynamic Speed-Adaptive Zoom)
-        if autoSpeedZoomEnabled {
+        // 1. Tự động thu phóng theo tốc độ (tôn trọng xoay Digital Crown thủ công trong 8 giây)
+        if autoSpeedZoomEnabled && Date() > crownZoomOverrideUntil {
             let targetZoom: Double
             if dist < 110 || speed < 18 {
-                targetZoom = 17.3 // Chậm / gần ngã rẽ: soi rõ hẻm nhỏ
+                targetZoom = 17.3
             } else if speed < 45 {
-                targetZoom = 16.2 // Nội đô 20-45 km/h
+                targetZoom = 16.2
             } else {
-                targetZoom = 15.1 // Đại lộ / Quốc lộ >45 km/h: mở rộng tầm nhìn xa
+                targetZoom = 15.1
             }
             if abs(zoomLevel - targetZoom) > 0.25 {
                 zoomLevel = targetZoom
             }
         }
 
-        // 2. Cảnh báo vượt tốc độ P.127 xe máy
+        // 2. Cảnh báo vượt tốc độ P.127
         if isOverspeed && Date().timeIntervalSince(lastOverspeedSpokenTime) > 15 {
             lastOverspeedSpokenTime = Date()
             HapticTurnEngine.shared.playOverspeedAlert()
             VietnameseVoiceGuide.shared.speak("Cảnh báo! Vượt quá giới hạn \(activeSpeedLimit) ki lô mét trên giờ.")
         }
 
-        // 3. Cảnh báo Camera AI phạt nguội / Biển P.104 Cấm xe máy phía trước
-        if let hit = roadIntelService.priorityMotoAlert(from: locationManager.currentCoordinate, maxMeters: 350),
-           (hit.alert.kind == "camera" || hit.alert.kind == "no_motorbike"),
+        // 3. Cảnh báo Camera AI / P.104 / P.110a / Ngập úng phía trước
+        if let hit = roadIntelService.priorityMotoAlert(from: coord, maxMeters: 350),
+           ["camera", "no_motorbike", "no_bicycle", "flood"].contains(hit.alert.kind),
            lastCameraSpokenId != hit.alert.id {
             lastCameraSpokenId = hit.alert.id
             HapticTurnEngine.shared.playCameraOrDangerAlert()
             if hit.alert.kind == "no_motorbike" {
                 VietnameseVoiceGuide.shared.speak("Cảnh báo khẩn! Phía trước có đường cấm xe máy.")
+            } else if hit.alert.kind == "no_bicycle" {
+                VietnameseVoiceGuide.shared.speak("Chú ý! Phía trước cấm xe đạp, vui lòng đi đường gom.")
+            } else if hit.alert.kind == "flood" {
+                VietnameseVoiceGuide.shared.speak("Chú ý! Cộng đồng vừa báo điểm ngập úng cách \(Int(hit.distance)) mét.")
             } else {
-                VietnameseVoiceGuide.shared.speak("Chú ý! Phía trước \(Int(hit.distance)) mét có camera phạt nguội. Giữ tốc độ \(activeSpeedLimit).")
+                VietnameseVoiceGuide.shared.speak("Chú ý! Phía trước \(Int(hit.distance)) mét có camera phạt nguội.")
             }
         }
 
-        // 4. Rung & Đọc 3 mốc thông minh cho xe máy (300m chuẩn bị làn • 120m bật xi-nhan • 35m rẽ ngay)
+        // 4. Rung & Đọc 3 mốc thông minh (300m • 120m bật xi-nhan • 35m rẽ ngay)
         if dist <= 300 && dist > 140 && last300mStep != currentStepIndex {
             last300mStep = currentStepIndex
             VietnameseVoiceGuide.shared.speak("Sau 300 mét, \(activeStep.instruction)")
@@ -865,13 +1064,13 @@ struct ActiveNavigationView: View {
             return
         }
 
-        // 5. Tự động tính lại tuyến đường khi lệch tuyến
+        // 5. Tự động tính lại tuyến khi lệch đường
         let cfg = AppSettingsStore.shared.settings
         if cfg.autoRerouteEnabled && !currentRoute.isOfflineFallback && !isRerouting && Date().timeIntervalSince(lastRerouteTime) > 25 {
-            let minDistToPolyline = nearestDistanceToPolyline(from: locationManager.currentCoordinate)
+            let minDistToPolyline = nearestDistanceToPolyline(from: coord)
             if minDistToPolyline > max(35.0, cfg.rerouteThresholdMeters) {
                 lastRerouteTime = Date()
-                VietnameseVoiceGuide.shared.speak("Đang tính lại lộ trình mới cho xe máy")
+                VietnameseVoiceGuide.shared.speak("Đang tính lại lộ trình mới")
                 recalculateRoute(mode: currentRoute.mode)
             }
         }
@@ -879,7 +1078,7 @@ struct ActiveNavigationView: View {
 
     private func routeToQuickPitStop(query: String) {
         WKInterfaceDevice.current().play(.start)
-        pitStopStatus = "Đang tìm \(query)..."
+        actionFeedback = "Đang tìm \(query)..."
         Task {
             let results = await VietnamSearchService.shared.search(
                 query: query,
@@ -887,7 +1086,7 @@ struct ActiveNavigationView: View {
                 limit: 3
             )
             if let nearest = results.first {
-                pitStopStatus = "Đang dẫn tới \(nearest.name)"
+                actionFeedback = "Đang dẫn tới \(nearest.name)"
                 let updated = await ValhallaRouteService.shared.computeRoute(
                     from: locationManager.currentCoordinate,
                     to: nearest,
@@ -902,7 +1101,7 @@ struct ActiveNavigationView: View {
                 selectedPage = 0
                 announceCurrentStep()
             } else {
-                pitStopStatus = "Không tìm thấy \(query) gần đây"
+                actionFeedback = "Không tìm thấy \(query) gần đây"
             }
         }
     }

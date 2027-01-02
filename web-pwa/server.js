@@ -1614,6 +1614,193 @@ app.get('/support', (_req, res) => {
   );
 });
 
+// ============================================================================
+// Cầu đồng bộ trực tiếp iPhone 16 Pro Max / Samsung Fold 6 -> Apple Watch (0đ, không cần PC)
+// ============================================================================
+const WATCH_BRIDGE_TTL_MS = 30 * 60 * 1000;
+const watchBridgeStore = new Map();
+const SYNC_CODE_RE = /^[A-Z0-9]{4,8}$/;
+
+function pruneWatchBridge() {
+  const now = Date.now();
+  for (const [k, v] of watchBridgeStore.entries()) {
+    if (now - v.updatedAt > WATCH_BRIDGE_TTL_MS) watchBridgeStore.delete(k);
+  }
+}
+
+app.post('/api/watch-bridge/:code', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase().trim();
+  if (!SYNC_CODE_RE.test(code)) {
+    return res.status(400).json({ error: 'Mã đồng bộ không hợp lệ.' });
+  }
+  pruneWatchBridge();
+  const b = req.body || {};
+  const payload = {
+    updatedAt: Date.now(),
+    mode: ['car', 'motorbike', 'bicycle', 'walking'].includes(b.mode) ? b.mode : 'motorbike',
+    direction: ['left', 'right', 'uturn', 'straight'].includes(b.direction) ? b.direction : 'straight',
+    distMeters: Number.isFinite(Number(b.distMeters)) ? Math.max(0, Math.round(Number(b.distMeters))) : 0,
+    speedKmh: Number.isFinite(Number(b.speedKmh)) ? Math.max(0, Math.round(Number(b.speedKmh))) : 0,
+    speedLimit: Number.isFinite(Number(b.speedLimit)) ? Math.max(0, Math.round(Number(b.speedLimit))) : 50,
+    street: typeof b.street === 'string' ? b.street.slice(0, 90) : 'ViệtĐồ 3D Ultra',
+    nextStreet: typeof b.nextStreet === 'string' ? b.nextStreet.slice(0, 90) : '',
+    laneCaption: typeof b.laneCaption === 'string' ? b.laneCaption.slice(0, 60) : 'Đi thẳng làn xe máy',
+    etaText: typeof b.etaText === 'string' ? b.etaText.slice(0, 40) : '',
+    alertText: typeof b.alertText === 'string' ? b.alertText.slice(0, 80) : '',
+    alertLevel: ['danger', 'camera', 'rain', 'info', ''].includes(b.alertLevel) ? b.alertLevel : '',
+    hasGuidance: Boolean(b.hasGuidance),
+    showSignal: Boolean(b.showSignal),
+    isOverspeed: Boolean(b.isOverspeed),
+    headingDeg: Number.isFinite(Number(b.headingDeg)) ? Math.round(Number(b.headingDeg)) : 0,
+  };
+  watchBridgeStore.set(code, payload);
+  if (watchBridgeStore.size > 300) {
+    const first = watchBridgeStore.keys().next().value;
+    if (first) watchBridgeStore.delete(first);
+  }
+  return res.status(200).json({ ok: true, code });
+});
+
+app.get('/api/watch-bridge/:code', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase().trim();
+  if (!SYNC_CODE_RE.test(code)) {
+    return res.status(400).json({ error: 'Mã đồng bộ không hợp lệ.' });
+  }
+  pruneWatchBridge();
+  const hit = watchBridgeStore.get(code);
+  res.set('Cache-Control', 'no-store');
+  if (!hit) {
+    return res.status(200).json({ connected: false, code });
+  }
+  return res.status(200).json({ connected: true, code, ...hit });
+});
+
+// Trang Apple Watch Live HUD siêu nhẹ (< 12KB, ZERO WebGL) mở trực tiếp từ link iMessage trên Apple Watch
+app.get('/watch', (_req, res) => {
+  res.set('Content-Type', 'text/html; charset=utf-8');
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  return res.status(200).send(`<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>ViệtĐồ Watch HUD v8.0</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded",sans-serif;overflow:hidden}
+body.sun{background:#fcfbf2;color:#09090b}
+.wrap{height:100%;max-width:420px;margin:0 auto;padding:8px 8px 6px;display:flex;flex-direction:column;gap:6px}
+.ribbon{border-radius:999px;padding:4px 8px;font-size:11px;font-weight:800;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#1c1917;color:#fde047;border:1px solid rgba(253,224,71,.4)}
+.ribbon.danger{background:#dc2626;color:#fff;border-color:#fde047}
+.ribbon.camera{background:#991b1b;color:#fde047;border-color:#fde047}
+.ribbon.rain{background:#0e7490;color:#fff;border-color:#67e8f9}
+.hero{display:flex;align-items:center;gap:10px;padding:2px 0}
+.arrowBox{width:64px;height:64px;border-radius:16px;border:2.5px solid #4ade80;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:38px;font-weight:900;transition:transform .25s ease}
+body.sun .arrowBox{background:rgba(0,0,0,.06)}
+.distCol{flex:1;min-width:0}
+.dist{font-size:34px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;color:#4ade80}
+.sig{display:inline-block;margin-top:3px;background:#fde047;color:#111;font-size:10px;font-weight:900;padding:2px 7px;border-radius:999px}
+.lanes{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:11px;font-weight:800;opacity:.92}
+.lane{opacity:.3;font-size:13px}.lane.on{opacity:1;color:#4ade80}
+.bar{height:7px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
+body.sun .bar{background:rgba(0,0,0,.14)}
+.bar>i{display:block;height:100%;width:35%;background:#4ade80;border-radius:999px;transition:width .3s ease}
+.card{background:rgba(255,255,255,.11);border-radius:12px;padding:7px 9px}
+body.sun .card{background:rgba(0,0,0,.07);border:1px solid rgba(0,0,0,.12)}
+.st{font-size:15px;font-weight:800;line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx{font-size:11px;margin-top:2px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx b{color:#fde047}body.sun .nx b{color:#b91c1c}
+.foot{margin-top:auto;display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.11);border-radius:999px;padding:5px 8px}
+body.sun .foot{background:rgba(0,0,0,.08)}
+.foot.over{background:#b91c1c;color:#fff;border:1.5px solid #fde047}
+.p127{width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid #dc2626;color:#111;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.spd{flex:1;min-width:0;line-height:1.1}
+.spd strong{display:block;font-size:14px;font-weight:900}
+.spd span{font-size:10px;opacity:.82}
+.btn{border:none;border-radius:999px;padding:6px 9px;font-size:11px;font-weight:800;background:#b91c1c;color:#fde047;cursor:pointer}
+body.sun .btn{background:#111827;color:#fde047}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="rib" class="ribbon">VIỆTĐỒ WATCH ULTRA v8.0 • ĐỒNG BỘ 0Đ</div>
+  <div class="hero">
+    <div id="arr" class="arrowBox">↑</div>
+    <div class="distCol">
+      <div id="dst" class="dist">-- m</div>
+      <div id="sig" class="sig" style="display:none">⚡ BẬT XI-NHAN</div>
+      <div id="lanes" class="lanes">
+        <span id="lL" class="lane">↖</span>
+        <span id="lC" class="lane on">↑</span>
+        <span id="lR" class="lane">↗</span>
+        <span id="cap" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Sẵn sàng nhận từ iPhone</span>
+      </div>
+    </div>
+  </div>
+  <div class="bar"><i id="prg"></i></div>
+  <div class="card">
+    <div id="st" class="st">Mở ViệtĐồ 3D trên iPhone / Fold 6</div>
+    <div id="nx" class="nx"><b>Mã đồng bộ:</b> <span id="codeLbl">CHẾ ĐỘ ĐỘC LẬP</span></div>
+  </div>
+  <div id="ft" class="foot">
+    <div id="p127" class="p127">50</div>
+    <div class="spd"><strong id="spd">0 km/h</strong><span id="eta">Chạm nút bên để bật Nắng gắt</span></div>
+    <button id="sunBtn" class="btn" type="button">☀️</button>
+  </div>
+</div>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search);
+  var code=(q.get('sync')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  var sun=false;
+  var $=function(id){return document.getElementById(id)};
+  $('sunBtn').onclick=function(){sun=!sun;document.body.classList.toggle('sun',sun);$('sunBtn').textContent=sun?'🌙':'☀️';};
+  function fmtDist(m){return m>=1000?(m/1000).toFixed(1)+' km':Math.max(10,Math.round(m/10)*10)+' m';}
+  function arrowGlyph(d){return d==='left'?'↰':d==='right'?'↱':d==='uturn'?'↺':'↑';}
+  function applyState(s){
+    var urgent=s.hasGuidance?(s.distMeters<80?(sun?'#dc2626':'#f87171'):s.distMeters<=250?(sun?'#b45309':'#fde047'):(sun?'#15803d':'#4ade80')):(sun?'#15803d':'#4ade80');
+    $('arr').textContent=arrowGlyph(s.direction);
+    $('arr').style.color=urgent;$('arr').style.borderColor=urgent;
+    $('dst').textContent=s.hasGuidance?fmtDist(s.distMeters):(s.speedKmh+' km/h');
+    $('dst').style.color=urgent;
+    $('sig').style.display=s.showSignal?'inline-block':'none';
+    $('lanes').style.display=s.showSignal?'none':'flex';
+    $('lL').className='lane'+(s.direction==='left'||s.direction==='uturn'?' on':'');
+    $('lC').className='lane'+(s.direction==='straight'?' on':'');
+    $('lR').className='lane'+(s.direction==='right'?' on':'');
+    $('cap').textContent=s.laneCaption||'Đi đúng làn đường';
+    var pct=s.hasGuidance?Math.max(12,Math.min(100,Math.round((1-Math.min(s.distMeters,320)/320)*100))):22;
+    $('prg').style.width=pct+'%';$('prg').style.background=urgent;
+    $('st').textContent=s.street||'ViệtĐồ 3D Ultra';
+    $('nx').innerHTML=s.nextStreet?('<b>Tiếp:</b> '+s.nextStreet):('<b>Đồng bộ:</b> '+(code||'GPS trực tiếp'));
+    $('p127').textContent=s.speedLimit>0?s.speedLimit:(s.mode==='bicycle'?'ĐẠP':'BỘ');
+    $('spd').textContent=(s.speedKmh||0)+' km/h';
+    $('eta').textContent=s.etaText||('P.127: '+(s.speedLimit||50)+' km/h');
+    $('ft').className='foot'+(s.isOverspeed?' over':'');
+    var r=$('rib');
+    r.className='ribbon'+(s.alertLevel?(' '+s.alertLevel):'');
+    r.textContent=s.alertText||('VIỆTĐỒ WATCH ULTRA • '+(code?('MÃ '+code):'SẴN SÀNG'));
+  }
+  if(code){
+    $('codeLbl').textContent=code;
+    function poll(){
+      fetch('/api/watch-bridge/'+code,{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+        if(d&&d.connected)applyState(d);
+      }).catch(function(){});
+    }
+    poll();setInterval(poll,1800);
+  }else if(navigator.geolocation){
+    navigator.geolocation.watchPosition(function(p){
+      var kmh=p.coords.speed>0?Math.round(p.coords.speed*3.6):0;
+      applyState({hasGuidance:false,direction:'straight',distMeters:0,speedKmh:kmh,speedLimit:50,street:'Định vị GPS độc lập',laneCaption:'Tọa độ '+p.coords.latitude.toFixed(4)+', '+p.coords.longitude.toFixed(4),etaText:'Mở ?sync=MÃ từ iPhone để đồng bộ',alertText:'GPS TRỰC TIẾP • VIỆTĐỒ v8.0'});
+    },function(){},{enableHighAccuracy:true,maximumAge:2000});
+  }
+})();
+</script>
+</body>
+</html>`);
+});
+
 const distDir = path.join(__dirname, 'dist');
 const publicDir = path.join(__dirname, 'public');
 

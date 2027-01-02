@@ -205,6 +205,19 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   const [isProcessingVoice, setIsProcessingVoice] = useState<boolean>(false);
   const [favInput, setFavInput] = useState<string>('');
   const [watchNotice, setWatchNotice] = useState<string | null>(null);
+  const [watchSyncCode] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('vietdo_watch_sync_code');
+      if (saved && /^[A-Z0-9]{4,8}$/.test(saved)) return saved;
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      localStorage.setItem('vietdo_watch_sync_code', code);
+      return code;
+    } catch {
+      return 'VN80';
+    }
+  });
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   useEffect(() => {
@@ -362,7 +375,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   const isRaining = Boolean(weather && (weather.rainMm > 0.1 || weather.severity === 'warn' || weather.severity === 'danger'));
   const emergencyPos = userLocation ?? center;
 
-  // Tự động điều chỉnh mức zoom bản đồ 3D theo tốc độ xe máy
+  // Tự động điều chỉnh mức zoom bản đồ 3D theo tốc độ
   const adaptiveZoom = hasGuidance && activeDistMeters < 110
     ? Math.max(watchZoom, 17.2)
     : displaySpeed > 45
@@ -375,6 +388,97 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
       setWatchNotice((cur) => (cur === msg ? null : cur));
     }, 2600);
   };
+
+  // Đẩy trực tiếp trạng thái dẫn đường lên Cầu Đồng Bộ Apple Watch 0đ (/watch?sync=XXXX)
+  useEffect(() => {
+    const pushBridge = () => {
+      const alertText = isVehicleForbidden
+        ? travelMode === 'bicycle'
+          ? '⛔ P.110a CẤM XE ĐẠP'
+          : '⛔ P.104 CẤM XE MÁY'
+        : demoStage?.alertBadge
+          ? `📷 ${demoStage.alertBadge}`
+          : nearestPriority
+            ? `${nearestPriority.alert.signCode} ${formatDistance(nearestPriority.distanceMeters, settings.distanceUnit)} • ${nearestPriority.alert.title}`
+            : isRaining
+              ? `🌧️ ${weather?.label || 'Trời mưa'} • Đường trơn`
+              : '';
+      const alertLevel = isVehicleForbidden
+        ? 'danger'
+        : demoStage?.alertBadge || nearestPriority?.alert.kind === 'camera'
+          ? 'camera'
+          : isRaining
+            ? 'rain'
+            : '';
+      const etaText = demoStage
+        ? `${demoStage.etaText} • ${demoStage.remainText}`
+        : activeRoute
+          ? `${formatDuration(activeRoute.totalDurationSeconds)} • ${formatDistance(activeRoute.totalDistanceMeters, settings.distanceUnit)}`
+          : effectiveLimit > 0
+            ? `P.127: ${effectiveLimit} km/h`
+            : travelMode === 'bicycle'
+              ? 'Chế độ Xe đạp'
+              : 'Chế độ Đi bộ';
+      void fetch(`/api/watch-bridge/${watchSyncCode}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: travelMode,
+          direction: directionKind,
+          distMeters: activeDistMeters,
+          speedKmh: displaySpeed,
+          speedLimit: effectiveLimit,
+          street: turnTitle,
+          nextStreet: nextTurnTitle || '',
+          laneCaption: laneHint,
+          etaText,
+          alertText,
+          alertLevel,
+          hasGuidance,
+          showSignal: showTurnSignal,
+          isOverspeed,
+          headingDeg: watchBearing,
+        }),
+      }).catch(() => {});
+    };
+    pushBridge();
+    const id = window.setInterval(pushBridge, 2000);
+    return () => window.clearInterval(id);
+  }, [
+    watchSyncCode,
+    travelMode,
+    directionKind,
+    activeDistMeters,
+    displaySpeed,
+    effectiveLimit,
+    turnTitle,
+    nextTurnTitle,
+    laneHint,
+    hasGuidance,
+    showTurnSignal,
+    isOverspeed,
+    isVehicleForbidden,
+    isRaining,
+    watchBearing,
+    demoStage,
+    activeRoute,
+    nearestPriority,
+    weather,
+    settings.distanceUnit,
+  ]);
+
+  function shareWatchLiveLink() {
+    const watchUrl = `${window.location.origin}/watch?sync=${watchSyncCode}`;
+    const msg = `ViệtĐồ Watch Live HUD (Mở ngay trên Apple Watch - 0đ): ${watchUrl}`;
+    if (navigator.share) {
+      void navigator.share({ title: 'ViệtĐồ Watch HUD', text: msg, url: watchUrl }).catch(() => {
+        if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(watchUrl).catch(() => {});
+      });
+    } else if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(watchUrl).catch(() => {});
+    }
+    flashWatchNotice(`Đã tạo link Watch (Mã ${watchSyncCode}) — Gửi iMessage để mở!`);
+  }
 
   const nudgeCamera = (nextCenter: LatLng, nextZoom: number, nextBearing = watchBearing) => {
     setWatchCenter(nextCenter);
@@ -584,8 +688,8 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           <div className="watch-modal-title-row">
             <DongSonCrestSvg size={24} />
             <div>
-              <h3>Apple Watch HUD • v7.0</h3>
-              <p>Ô tô • Xe máy • Xe đạp • Đi bộ • Nắng gắt • Camera AI</p>
+              <h3>Apple Watch Ultra • v8.0</h3>
+              <p>Làn đường • La bàn Beeline • Backtrack • Đồng bộ Watch 0đ</p>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng xem Apple Watch Moto HUD">
@@ -709,7 +813,27 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                           <Zap size={9} /> BẬT XI-NHAN
                         </span>
                       ) : (
-                        <span className="moto-lane-hint">{laneHint}</span>
+                        <div className="moto-lane-row">
+                          <span
+                            className={`moto-lane-chev ${directionKind === 'left' || directionKind === 'uturn' ? 'on' : ''}`}
+                            style={directionKind === 'left' || directionKind === 'uturn' ? { color: urgencyColor } : undefined}
+                          >
+                            ↖
+                          </span>
+                          <span
+                            className={`moto-lane-chev ${directionKind === 'straight' ? 'on' : ''}`}
+                            style={directionKind === 'straight' ? { color: urgencyColor } : undefined}
+                          >
+                            ↑
+                          </span>
+                          <span
+                            className={`moto-lane-chev ${directionKind === 'right' ? 'on' : ''}`}
+                            style={directionKind === 'right' ? { color: urgencyColor } : undefined}
+                          >
+                            ↗
+                          </span>
+                          <span className="moto-lane-hint">{laneHint}</span>
+                        </div>
                       )}
                     </div>
                   </button>
@@ -1211,6 +1335,21 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Cầu Đồng Bộ Apple Watch 0đ không cần PC (gửi link iMessage mở thẳng trên đồng hồ) */}
+        <div className="watch-bridge-bar">
+          <div className="watch-bridge-info">
+            <strong>Đồng bộ Apple Watch 0đ • Mã {watchSyncCode}</strong>
+            <span>Mở link qua iMessage ngay trên mặt đồng hồ</span>
+          </div>
+          <button
+            type="button"
+            className="watch-bridge-send"
+            onClick={shareWatchLiveLink}
+          >
+            <Share2 size={12} /> Gửi Watch
+          </button>
         </div>
 
         {/* Thanh 3 nút cỡ găng tay: Nắng gắt • Khóa mưa • Luôn sáng */}

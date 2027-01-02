@@ -1,0 +1,124 @@
+# Cấu hình XcodeGen bản MIỄN PHÍ 0Đ (chỉ dùng đúng 2 App ID: iPhone + Apple Watch)
+# Giúp cài mượt 100% qua SideStore / AltStore / Sideloadly bằng Apple ID miễn phí (không vượt giới hạn 3 App ID của Apple).
+name: VietDoWatch
+options:
+  bundleIdPrefix: com.vietdowatch
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+
+packages:
+  GoogleMaps:
+    url: https://github.com/googlemaps/ios-maps-sdk
+    from: "11.0.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "8.0.0"
+    CURRENT_PROJECT_VERSION: "8"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    GOOGLE_MAPS_API_KEY: ""
+
+targets:
+  VNMapCompanion:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources/VNMapCore
+      - path: Sources/VNMapCompanion
+    info:
+      path: Configs/iOS-Info.plist
+      properties:
+        CFBundleDisplayName: ViệtĐồ 3D
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GOOGLE_MAPS_API_KEY: $(GOOGLE_MAPS_API_KEY)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.vietdowatch.app.deeplink
+            CFBundleURLSchemes:
+              - vietdo
+        LSApplicationQueriesSchemes:
+          - comgooglemaps
+          - comgooglemaps-x-callback
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSLocationWhenInUseUsageDescription: "ViệtĐồ 3D cần vị trí của bạn để hiển thị bản đồ Việt Nam, giới hạn tốc độ P.127 và dẫn đường chính xác."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "ViệtĐồ 3D cần truy cập vị trí nền để tiếp tục dẫn đường giọng nói ngay cả khi tắt màn hình."
+        NSMicrophoneUsageDescription: "ViệtĐồ 3D cần quyền micro để bạn ra lệnh tìm đường và lưu điểm hay đến bằng giọng nói tiếng Việt."
+        NSSpeechRecognitionUsageDescription: "ViệtĐồ 3D nhận diện lệnh giọng nói tiếng Việt giúp bạn điều khiển dẫn đường rảnh tay an toàn."
+        UIBackgroundModes:
+          - location
+          - audio
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vietdowatch.app
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS:
+          - "-lsqlite3"
+    dependencies:
+      - target: VNMapWatchApp
+        embed: true
+      - package: GoogleMaps
+
+  VNMapWatchApp:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Sources/VNMapCore
+      - path: Sources/VNMapWatchApp
+    info:
+      path: Configs/watchOS-Info.plist
+      properties:
+        CFBundleDisplayName: ViệtĐồ 3D
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.vietdowatch.app
+        WKRunsIndependentlyOfCompanionApp: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.vietdowatch.watch.deeplink
+            CFBundleURLSchemes:
+              - vietdo
+        NSLocationWhenInUseUsageDescription: "ViệtĐồ 3D cần GPS trên Apple Watch để định vị 3D, cảnh báo tốc độ P.127 và dẫn đường Việt Nam."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "ViệtĐồ 3D cần GPS chạy nền để rung báo rẽ, cảnh báo tốc độ và đọc chỉ đường khi bạn hạ cổ tay lái xe."
+        NSMicrophoneUsageDescription: "ViệtĐồ 3D cần micro trên Apple Watch để ra lệnh giọng nói tiếng Việt."
+        UIBackgroundModes:
+          - location
+          - audio
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vietdowatch.app.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS:
+          - "-lsqlite3"
+
+schemes:
+  VNMapWatchApp:
+    build:
+      targets:
+        VNMapWatchApp: all
+        VNMapCompanion: all
+    run:
+      config: Debug
+  VNMapCompanion:
+    build:
+      targets:
+        VNMapCompanion: all
+        VNMapWatchApp: all
+    run:
+      config: Debug

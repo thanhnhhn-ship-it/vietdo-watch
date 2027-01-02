@@ -14,6 +14,8 @@ public struct WatchMapCanvasView: View {
     var userLocation: CLLocationCoordinate2D?
     var userHeading: Double
     var routePolyline: [RouteCoordinate]
+    var breadcrumbTrail: [RouteCoordinate]
+    var roadAlerts: [WatchRoadAlert]
     var destination: VietnamPlace?
     var interactive: Bool
     var is3DMode: Bool
@@ -30,6 +32,8 @@ public struct WatchMapCanvasView: View {
         userLocation: CLLocationCoordinate2D? = nil,
         userHeading: Double = 0,
         routePolyline: [RouteCoordinate] = [],
+        breadcrumbTrail: [RouteCoordinate] = [],
+        roadAlerts: [WatchRoadAlert] = [],
         destination: VietnamPlace? = nil,
         interactive: Bool = true,
         is3DMode: Bool = true
@@ -41,6 +45,8 @@ public struct WatchMapCanvasView: View {
         self.userLocation = userLocation
         self.userHeading = userHeading
         self.routePolyline = routePolyline
+        self.breadcrumbTrail = breadcrumbTrail
+        self.roadAlerts = roadAlerts
         self.destination = destination
         self.interactive = interactive
         self.is3DMode = is3DMode
@@ -64,16 +70,35 @@ public struct WatchMapCanvasView: View {
         }
     }
 
-    // MARK: - Động cơ 1: Bản đồ Vector 3D gốc watchOS 10+ (Tòa nhà 3D nổi khối & Góc nghiêng sống động 60fps)
+    // MARK: - Động cơ 1: Bản đồ Vector 3D gốc watchOS 10+ (Tòa nhà 3D nổi khối, Vệt Backtrack & Biển báo QCVN 41)
     private var nativeVectorMapView: some View {
         Map(position: $cameraPosition) {
             UserAnnotation()
+
+            // Vệt hành trình Backtrack đã đi (Xanh ngọc nổi bật kiểu WorkOutDoors / Apple Watch Ultra)
+            if breadcrumbTrail.count >= 2 {
+                MapPolyline(coordinates: breadcrumbTrail.map(\.clLocation))
+                    .stroke(Color(red: 0.16, green: 0.88, blue: 0.58).opacity(0.85), lineWidth: 3.5)
+            }
 
             if routePolyline.count >= 2 {
                 MapPolyline(coordinates: routePolyline.map(\.clLocation))
                     .stroke(Color(red: 0.96, green: 0.77, blue: 0.19).opacity(0.45), lineWidth: 8.5)
                 MapPolyline(coordinates: routePolyline.map(\.clLocation))
                     .stroke(Color(red: 0.82, green: 0.14, blue: 0.14), lineWidth: 4.5)
+            }
+
+            // Các điểm Camera AI / Biển báo nguy hiểm QCVN 41 gần nhất (giới hạn 8 điểm để giữ 60fps trên Watch)
+            ForEach(Array(roadAlerts.prefix(8))) { alert in
+                Annotation("", coordinate: alert.coordinate) {
+                    Text(alert.signCode)
+                        .font(.system(size: 7.5, weight: .black))
+                        .foregroundColor(alert.kind == "camera" || alert.kind == "no_motorbike" ? .yellow : .black)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(alert.kind == "camera" || alert.kind == "no_motorbike" ? Color.red : Color.yellow)
+                        .clipShape(Capsule())
+                }
             }
 
             if let dest = destination {

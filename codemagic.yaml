@@ -1,17 +1,17 @@
 workflows:
   vietdo-watch-free-ipa:
-    name: Build VietDoWatch IPA (Miễn phí Mac mini M2)
+    name: Build VietDoWatch IPA 0đ chuẩn SideStore (2 App ID • Mac mini M2)
     max_build_duration: 30
     instance_type: mac_mini_m2
     environment:
       xcode: latest
     scripts:
-      - name: 1. Cài đặt XcodeGen & sinh VietDoWatch.xcodeproj
+      - name: 1. Cài đặt XcodeGen & sinh dự án 2 App ID chuẩn Apple ID miễn phí
         script: |
           brew install xcodegen
-          xcodegen generate
+          xcodegen generate --spec project-free.yml
 
-      - name: 2. Biên dịch Archive arm64 (iPhone + Embedded Apple Watch App + Widget)
+      - name: 2. Biên dịch Archive arm64 (iPhone + Embedded Apple Watch Ultra Pro v8.0)
         script: |
           set -o pipefail
           xcodebuild archive \

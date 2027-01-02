@@ -80,16 +80,16 @@ struct VietDoWatchWidgetEntryView: View {
                         .foregroundColor(.black)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("ViệtĐồ 3D • QCVN 41")
-                        .font(.system(size: 11, weight: .heavy))
+                    Text("ViệtĐồ 3D v8.0 • QCVN 41")
+                        .font(.system(size: 10.5, weight: .heavy))
                         .foregroundColor(vnGold)
                         .lineLimit(1)
                     Text(entry.parkedLabel ?? entry.roadHint)
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundColor(.white)
                         .lineLimit(1)
-                    Text("Chạm để dẫn đường 3D")
-                        .font(.system(size: 9))
+                    Text("Moto HUD • Backtrack • La bàn")
+                        .font(.system(size: 8.5, weight: .medium))
                         .foregroundColor(.secondary)
                 }
                 Spacer(minLength: 0)

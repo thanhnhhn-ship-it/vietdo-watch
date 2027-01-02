@@ -3869,3 +3869,131 @@ body,
   outline: none;
 }
 
+/* ==========================================================================
+   14. ViệtĐồ 3D v8.0 — Sơ đồ 3 làn đường Watch, Cầu Đồng Bộ 0đ & Samsung Fold 6 7.6"
+   ========================================================================== */
+.moto-lane-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.moto-lane-chev {
+  font-size: 10px;
+  font-weight: 900;
+  opacity: 0.28;
+  flex-shrink: 0;
+}
+
+.moto-lane-chev.on {
+  opacity: 1;
+}
+
+.watch-bridge-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(21, 128, 61, 0.12);
+  border: 1px solid rgba(22, 163, 74, 0.34);
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.watch-bridge-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.watch-bridge-info strong {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--jade);
+}
+
+.watch-bridge-info span {
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.watch-bridge-send {
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #15803d, #16a34a);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Bố cục Car Cockpit 2 cột dành riêng cho màn hình gập mở phẳng Samsung Galaxy Z Fold 6 (7.6") & iPad */
+@media (min-width: 680px) {
+  .top-overlay {
+    right: auto;
+    width: 392px;
+    left: 14px;
+  }
+
+  .vn-bottom-dock {
+    right: auto;
+    width: 392px;
+    left: 14px;
+  }
+
+  .vn-search-drawer {
+    right: auto;
+    width: 392px;
+    left: 14px;
+  }
+
+  .bottom-place-card {
+    right: auto;
+    width: 392px;
+    left: 14px;
+  }
+
+  .layers-popover {
+    right: auto;
+    width: 392px;
+    left: 14px;
+  }
+
+  .vn-driving-hud {
+    left: 14px;
+    bottom: 84px;
+  }
+
+  .vn-driving-hud.lifted {
+    left: 420px;
+    bottom: 18px;
+  }
+
+  .vn-right-rail.lifted {
+    bottom: 24px;
+  }
+
+  .toast-pill {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    min-width: 300px;
+    max-width: 460px;
+  }
+}
+
+

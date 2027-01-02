@@ -699,7 +699,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="settings-card">
             <h3>Giới thiệu &amp; Bản quyền</h3>
             <p className="hint-text">
-              <strong>ViệtĐồ 3D v7.0 • Đa Phương Tiện</strong> — Ô tô • Xe máy • Xe đạp • Đi bộ, Vệ tinh 2026 &amp; Cảnh báo QCVN 41 thời gian thực.
+              <strong>ViệtĐồ 3D v8.0 • WatchOS Ultra Pro</strong> — Ô tô • Xe máy • Xe đạp • Đi bộ, Watch Live HUD 0đ, Backtrack &amp; Fold 6 Car Cockpit.
               <br />
               Bản quyền tác giả: <strong>Phạm Ngọc Thanh (Agribank)</strong>.
               <br />
