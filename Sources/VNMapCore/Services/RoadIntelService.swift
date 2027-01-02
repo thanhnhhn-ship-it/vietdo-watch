@@ -29,18 +29,35 @@ public struct WatchRoadSpeedIntel: Codable, Equatable {
     public let isExpressway: Bool
 }
 
+/// Thời tiết mặt đường trực tuyến (Open-Meteo) hỗ trợ cảnh báo mưa/trơn trượt cho người lái xe máy.
+public struct WatchMotoWeather: Codable, Equatable {
+    public let tempC: Double
+    public let rainMm: Double
+    public let windKmh: Int
+    public let visibilityKm: Double
+    public let label: String
+    public let advisory: String
+    public let severity: String
+
+    public var isRainingOrWet: Bool {
+        rainMm > 0.1 || severity == "warn" || severity == "danger"
+    }
+}
+
 private struct RoadIntelAPIResponse: Codable {
     let roadIntel: WatchRoadSpeedIntel?
     let roadAlerts: [WatchRoadAlert]?
+    let weather: WatchMotoWeather?
 }
 
-/// Dịch vụ cập nhật động giới hạn tốc độ P.127 & biển báo QCVN 41 cho Apple Watch & iPhone (có bộ nhớ đệm 250m tiết kiệm pin).
+/// Dịch vụ cập nhật động giới hạn tốc độ P.127, biển cấm xe máy P.104, Camera AI & thời tiết mưa cho Apple Watch.
 @MainActor
 public final class WatchRoadIntelService: ObservableObject {
     public static let shared = WatchRoadIntelService()
 
     @Published public private(set) var roadIntel: WatchRoadSpeedIntel?
     @Published public private(set) var roadAlerts: [WatchRoadAlert] = []
+    @Published public private(set) var weather: WatchMotoWeather?
     @Published public private(set) var isLoading: Bool = false
 
     private var lastFetchedCoord: CLLocationCoordinate2D?
@@ -48,6 +65,14 @@ public final class WatchRoadIntelService: ObservableObject {
     private let endpointBase = "https://vietdo-map.cloud.run"
 
     private init() {}
+
+    public var isMotorbikeForbiddenHere: Bool {
+        roadIntel?.isExpressway == true
+    }
+
+    public var isRainingNow: Bool {
+        weather?.isRainingOrWet == true
+    }
 
     public func effectiveSpeedLimit(for mode: TravelMode) -> Int {
         guard let intel = roadIntel else { return 50 }
@@ -73,6 +98,20 @@ public final class WatchRoadIntelService: ObservableObject {
         return best
     }
 
+    /// Ưu tiên cảnh báo nguy hiểm cao cho người đi xe máy: Cấm xe máy (P.104), Camera AI phạt nguội, Công trường, Đường sắt.
+    public func priorityMotoAlert(from coord: CLLocationCoordinate2D, maxMeters: Double = 500) -> (alert: WatchRoadAlert, distance: Double)? {
+        let priorityKinds: Set<String> = ["no_motorbike", "camera", "railway", "construction", "school_zone"]
+        var best: (WatchRoadAlert, Double)?
+        for alert in roadAlerts where priorityKinds.contains(alert.kind) {
+            let d = WebMercator.distanceMeters(from: coord, to: alert.coordinate)
+            guard d <= maxMeters else { continue }
+            if best == nil || d < best!.1 {
+                best = (alert, d)
+            }
+        }
+        return best ?? nearestAlert(from: coord, maxMeters: min(maxMeters, 300))
+    }
+
     public func refreshIfNeeded(at coord: CLLocationCoordinate2D, force: Bool = false) {
         if !force, let prev = lastFetchedCoord {
             let moved = WebMercator.distanceMeters(from: prev, to: coord)
@@ -96,7 +135,7 @@ public final class WatchRoadIntelService: ObservableObject {
         Task {
             defer { isLoading = false }
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6.0)
-            req.setValue("VietDoWatch/6.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("VietDoWatch/6.5", forHTTPHeaderField: "User-Agent")
             do {
                 let (data, resp) = try await URLSession.shared.data(for: req)
                 guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return }
@@ -106,6 +145,9 @@ public final class WatchRoadIntelService: ObservableObject {
                 }
                 if let alerts = decoded.roadAlerts {
                     self.roadAlerts = alerts
+                }
+                if let w = decoded.weather {
+                    self.weather = w
                 }
             } catch {
                 // Giữ dữ liệu hiện tại nếu mất kết nối tạm thời

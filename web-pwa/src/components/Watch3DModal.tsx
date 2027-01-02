@@ -10,15 +10,25 @@ import {
   Star,
   Map as MapIcon,
   Sun,
+  Moon,
   Home,
   Building2,
   Navigation,
   Trash2,
   CornerUpRight,
+  CornerUpLeft,
+  ArrowUp,
+  RotateCcw,
   Fuel,
+  Wrench,
   CloudRain,
   ShieldAlert,
   CarFront,
+  Volume2,
+  Share2,
+  Play,
+  Square,
+  Zap,
 } from 'lucide-react';
 import { Viet3DMapCanvas } from './Viet3DMapCanvas';
 import {
@@ -34,13 +44,14 @@ import {
   type AppSettings,
   type ComputedRoute,
   type LatLng,
+  type LiveWeatherInfo,
   type PlaceItem,
   type RoadAlertItem,
   type RoadSpeedIntel,
   type TravelMode,
 } from '../types';
 
-type WatchTab = 'map' | 'voice' | 'favorites';
+type WatchTab = 'moto' | 'map' | 'voice' | 'favorites';
 
 interface Watch3DModalProps {
   center: LatLng;
@@ -54,6 +65,7 @@ interface Watch3DModalProps {
   roadIntel: RoadSpeedIntel | null;
   roadAlerts: RoadAlertItem[];
   nearbySigns: NearbySignDisplay[];
+  weather: LiveWeatherInfo | null;
   homePlace: PlaceItem | null;
   workPlace: PlaceItem | null;
   parkedPlace: PlaceItem | null;
@@ -80,7 +92,68 @@ interface SpeechRecognitionLike {
   stop: () => void;
 }
 
-/** Giao diện Apple Watch 3D Ultra sống động: Bản đồ 3D + Mũi tên nhìn-là-biết + Ra lệnh giọng nói + Điểm hay đến ★ + Chế độ Luôn sáng */
+interface MotoDemoStage {
+  distMeters: number;
+  maneuver: 'right' | 'left' | 'straight' | 'uturn';
+  street: string;
+  nextStreet: string;
+  laneHint: string;
+  speedKmh: number;
+  etaText: string;
+  remainText: string;
+  alertBadge?: string;
+}
+
+const MOTO_DEMO_STAGES: MotoDemoStage[] = [
+  {
+    distMeters: 310,
+    maneuver: 'straight',
+    street: 'Đi thẳng đường Giải Phóng',
+    nextStreet: 'Rẽ phải vào Trần Đại Nghĩa',
+    laneHint: 'Giữ làn xe máy bên phải',
+    speedKmh: 42,
+    etaText: '9 phút',
+    remainText: '3.4 km',
+  },
+  {
+    distMeters: 110,
+    maneuver: 'right',
+    street: 'Rẽ phải vào Trần Đại Nghĩa',
+    nextStreet: 'Rẽ trái vào Lê Thanh Nghị',
+    laneHint: 'Áp sát làn phải • Xi-nhan phải',
+    speedKmh: 36,
+    etaText: '8 phút',
+    remainText: '3.1 km',
+    alertBadge: 'CAM 180m • Camera AI đèn đỏ',
+  },
+  {
+    distMeters: 45,
+    maneuver: 'left',
+    street: 'Rẽ trái vào Lê Thanh Nghị',
+    nextStreet: 'Đi thẳng 450m tới đích',
+    laneHint: 'Áp sát làn trái • Xi-nhan trái',
+    speedKmh: 24,
+    etaText: '7 phút',
+    remainText: '2.6 km',
+  },
+];
+
+function inferDirectionKind(maneuver?: string, instruction?: string): 'left' | 'right' | 'uturn' | 'straight' {
+  const s = `${maneuver || ''} ${instruction || ''}`.toLowerCase();
+  if (s.includes('quay đầu') || s.includes('uturn') || s.includes('u-turn')) return 'uturn';
+  if (s.includes('trái') || s.includes('left')) return 'left';
+  if (s.includes('phải') || s.includes('right')) return 'right';
+  return 'straight';
+}
+
+function renderTurnIcon(kind: 'left' | 'right' | 'uturn' | 'straight', size: number) {
+  if (kind === 'left') return <CornerUpLeft size={size} strokeWidth={2.8} />;
+  if (kind === 'right') return <CornerUpRight size={size} strokeWidth={2.8} />;
+  if (kind === 'uturn') return <RotateCcw size={size} strokeWidth={2.8} />;
+  return <ArrowUp size={size} strokeWidth={2.8} />;
+}
+
+/** Giao diện Apple Watch Moto HUD v6.5: Buồng lái xe máy 0.5 giây, Chế độ Nắng gắt, Khóa mưa, Pit-Stop & Bản đồ 3D */
 export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   center,
   zoom,
@@ -93,6 +166,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   roadIntel,
   roadAlerts,
   nearbySigns,
+  weather,
   homePlace,
   workPlace,
   parkedPlace,
@@ -107,17 +181,18 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   onRemoveFavorite,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<WatchTab>('map');
+  const [activeTab, setActiveTab] = useState<WatchTab>('moto');
   const [watchCenter, setWatchCenter] = useState<LatLng>(userLocation ?? center);
-  const [watchZoom, setWatchZoom] = useState<number>(Math.max(zoom, 15.8));
+  const [watchZoom, setWatchZoom] = useState<number>(Math.max(zoom, 16.0));
   const [watchBearing, setWatchBearing] = useState<number>(0);
   const [watch3D, setWatch3D] = useState<boolean>(true);
   const [watchTick, setWatchTick] = useState<number>(0);
 
-  // Chế độ luôn chạy, luôn sáng màn hình & Khóa cảm ứng đi mưa (v6.0)
+  // Chế độ luôn sáng, Chế độ Nắng gắt ngoài trời (Sunlight High-Contrast) & Khóa cảm ứng đi mưa
   const [alwaysAwake, setAlwaysAwake] = useState<boolean>(true);
-  const [aodPreview, setAodPreview] = useState<boolean>(false);
+  const [sunlightMode, setSunlightMode] = useState<boolean>(false);
   const [rainGuard, setRainGuard] = useState<boolean>(false);
+  const [motoDemoIndex, setMotoDemoIndex] = useState<number | null>(null);
   const [clockText, setClockText] = useState<string>(() =>
     new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
   );
@@ -126,19 +201,27 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   // Trạng thái ra lệnh giọng nói tiếng Việt
   const [isListening, setIsListening] = useState<boolean>(false);
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
-  const [voiceStatus, setVoiceStatus] = useState<string>('Chạm micro và nói: "Về nhà", "Ghim đỗ xe", "Tìm cây xăng"...');
+  const [voiceStatus, setVoiceStatus] = useState<string>('Chạm micro và nói: "Về nhà", "Cây xăng", "Sửa xe", "Ghim đỗ xe"...');
   const [isProcessingVoice, setIsProcessingVoice] = useState<boolean>(false);
   const [favInput, setFavInput] = useState<string>('');
   const [watchNotice, setWatchNotice] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
-  // Giữ đồng hồ sống & màn hình luôn sáng liên tục
   useEffect(() => {
     const id = window.setInterval(() => {
       setClockText(new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
     }, 10000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Tự động chạy vòng mô phỏng 3 cấp độ rẽ khi bật "Mô phỏng xe máy"
+  useEffect(() => {
+    if (motoDemoIndex === null || activeRoute) return;
+    const id = window.setInterval(() => {
+      setMotoDemoIndex((prev) => (prev === null ? null : (prev + 1) % MOTO_DEMO_STAGES.length));
+    }, 3600);
+    return () => window.clearInterval(id);
+  }, [motoDemoIndex, activeRoute]);
 
   useEffect(() => {
     let cancelled = false;
@@ -161,7 +244,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
             wakeLockRef.current = lock;
           }
         } catch {
-          // Bỏ qua nếu trình duyệt không cấp Wake Lock
+          // Trình duyệt không cấp Wake Lock
         }
       }
     }
@@ -179,28 +262,87 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
     };
   }, []);
 
+  const isMotorbikeForbidden = travelMode === 'motorbike' && Boolean(roadIntel?.isExpressway);
   const effectiveLimit =
     travelMode === 'motorbike'
       ? (roadIntel?.motorbikeLimitKmh ?? 50)
       : (roadIntel?.carLimitKmh ?? 50);
-  const isOverspeed = speedKmh > effectiveLimit + 3;
-  const nearest = nearbySigns[0];
+
+  const demoStage = !activeRoute && motoDemoIndex !== null ? MOTO_DEMO_STAGES[motoDemoIndex] : null;
+  const displaySpeed = demoStage ? demoStage.speedKmh : speedKmh;
+  const isOverspeed = !isMotorbikeForbidden && displaySpeed > (effectiveLimit || 50) + 3;
+
+  // Ưu tiên biển báo nguy hiểm cho xe máy: Cấm xe máy (P.104), Camera AI, Đường sắt, Công trường
+  const nearestPriority =
+    nearbySigns.find((s) => ['no_motorbike', 'camera', 'railway', 'construction'].includes(s.alert.kind)) ??
+    nearbySigns[0];
+
   const primaryStep = activeRoute?.steps?.[0];
-  const stepDistMeters = primaryStep
-    ? haversineMeters(userLocation ?? watchCenter, { lat: primaryStep.lat, lng: primaryStep.lng }) || primaryStep.distanceMeters
+  const nextStep = activeRoute?.steps?.[1];
+  const liveStepDistMeters = primaryStep
+    ? haversineMeters(userLocation ?? watchCenter, { lat: primaryStep.lat, lng: primaryStep.lng }) ||
+      primaryStep.distanceMeters
     : 0;
-  const turnProgressPct = activeRoute
-    ? Math.max(12, Math.min(100, Math.round((1 - Math.min(stepDistMeters, 300) / 300) * 100)))
+
+  const activeDistMeters = demoStage ? demoStage.distMeters : liveStepDistMeters;
+  const hasGuidance = Boolean(activeRoute || demoStage);
+  const directionKind = demoStage
+    ? demoStage.maneuver
+    : inferDirectionKind(primaryStep?.maneuver, primaryStep?.instruction);
+
+  const turnProgressPct = hasGuidance
+    ? Math.max(12, Math.min(100, Math.round((1 - Math.min(activeDistMeters, 320) / 320) * 100)))
     : 0;
-  // Mũi tên đổi màu theo độ gấp khoảng cách rẽ (>250m xanh, 80-250m vàng, <80m đỏ)
-  const urgencyColor = activeRoute
-    ? stepDistMeters < 80
-      ? '#f87171'
-      : stepDistMeters <= 250
-        ? '#fde047'
-        : '#4ade80'
-    : '#4ade80';
+
+  // Đổi màu 3 cấp theo độ gấp khoảng cách rẽ (>250m xanh ngọc • 80-250m vàng kim • <80m đỏ son)
+  const urgencyColor = hasGuidance
+    ? activeDistMeters < 80
+      ? sunlightMode
+        ? '#dc2626'
+        : '#f87171'
+      : activeDistMeters <= 250
+        ? sunlightMode
+          ? '#b45309'
+          : '#fde047'
+        : sunlightMode
+          ? '#15803d'
+          : '#4ade80'
+    : sunlightMode
+      ? '#15803d'
+      : '#4ade80';
+
+  const showTurnSignal =
+    hasGuidance && activeDistMeters <= 140 && (directionKind === 'left' || directionKind === 'right' || directionKind === 'uturn');
+
+  const laneHint = demoStage
+    ? demoStage.laneHint
+    : directionKind === 'left'
+      ? 'Áp sát làn trái • Xi-nhan trái'
+      : directionKind === 'right'
+        ? 'Giữ làn xe máy phải • Xi-nhan phải'
+        : directionKind === 'uturn'
+          ? 'Giảm tốc • Quan sát quay đầu'
+          : 'Đi thẳng làn xe máy bên phải';
+
+  const turnTitle = demoStage
+    ? demoStage.street
+    : activeRoute
+      ? primaryStep?.instruction || activeRoute.destination.name
+      : roadIntel?.roadName || 'Sẵn sàng dẫn đường Xe máy';
+
+  const nextTurnTitle = demoStage
+    ? demoStage.nextStreet
+    : nextStep?.instruction || null;
+
+  const isRaining = Boolean(weather && (weather.rainMm > 0.1 || weather.severity === 'warn' || weather.severity === 'danger'));
   const emergencyPos = userLocation ?? center;
+
+  // Tự động điều chỉnh mức zoom bản đồ 3D theo tốc độ xe máy
+  const adaptiveZoom = hasGuidance && activeDistMeters < 110
+    ? Math.max(watchZoom, 17.2)
+    : displaySpeed > 45
+      ? Math.min(watchZoom, 15.2)
+      : watchZoom;
 
   const flashWatchNotice = (msg: string) => {
     setWatchNotice(msg);
@@ -216,11 +358,30 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
     setWatchTick((t) => t + 1);
   };
 
+  function speakCurrentMotoGuidance() {
+    if (!hasGuidance) {
+      speakGuidance(`Đang trên ${roadIntel?.roadName || 'lộ trình xe máy'}. Giới hạn tốc độ ${effectiveLimit || 50} ki lô mét trên giờ.`, settings, true);
+      flashWatchNotice('Đã đọc thông tin đường qua loa');
+      return;
+    }
+    const signalPrefix = showTurnSignal ? 'Bật xi-nhan, ' : '';
+    const distStr = formatDistance(activeDistMeters, settings.distanceUnit);
+    speakGuidance(`Sau ${distStr}, ${signalPrefix}${turnTitle}.`, settings, true);
+    flashWatchNotice('🔊 Đã đọc chỉ dẫn mũ bảo hiểm');
+  }
+
   async function executeVietnameseVoiceCommand(rawText: string) {
     const trimmed = rawText.trim();
     if (!trimmed) return;
     setVoiceTranscript(trimmed);
     const lower = trimmed.toLowerCase();
+
+    if (lower.includes('nắng gắt') || lower.includes('chế độ nắng')) {
+      setSunlightMode((v) => !v);
+      setActiveTab('moto');
+      flashWatchNotice('Đã chuyển chế độ Nắng gắt');
+      return;
+    }
 
     if (lower.includes('tìm xe') || lower.includes('xe ở đâu') || lower.includes('về chỗ đỗ')) {
       if (parkedPlace) {
@@ -228,7 +389,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
         speakGuidance('Đang dẫn đường về vị trí đỗ xe của bạn.', settings, true);
         await onNavigateToPlace(parkedPlace);
         nudgeCamera({ lat: parkedPlace.lat, lng: parkedPlace.lng }, 16.5, 0);
-        setActiveTab('map');
+        setActiveTab('moto');
         flashWatchNotice('Đang dẫn đường Tìm xe 🅿️');
       } else {
         setVoiceStatus('Chưa có ghim đỗ xe. Hãy nói "Ghim đỗ xe" trước.');
@@ -251,7 +412,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
         speakGuidance('Đang dẫn đường về nhà riêng.', settings, true);
         await onNavigateToPlace(homePlace);
         nudgeCamera({ lat: homePlace.lat, lng: homePlace.lng }, 16.2, 0);
-        setActiveTab('map');
+        setActiveTab('moto');
         flashWatchNotice('Đang dẫn đường về Nhà');
       } else {
         onSaveHome();
@@ -268,7 +429,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
         speakGuidance('Đang dẫn đường tới cơ quan.', settings, true);
         await onNavigateToPlace(workPlace);
         nudgeCamera({ lat: workPlace.lat, lng: workPlace.lng }, 16.2, 0);
-        setActiveTab('map');
+        setActiveTab('moto');
         flashWatchNotice('Đang dẫn đường tới Cơ quan');
       } else {
         onSaveWork();
@@ -297,7 +458,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
       return;
     }
 
-    // Tìm địa chỉ / tiện ích và dẫn đường ngay
+    // Tìm địa chỉ / tiện ích xe máy (cây xăng, sửa xe, vá lốp...) và dẫn đường ngay
     const query = trimmed
       .replace(/^(dẫn đường đến|dẫn đường tới|chỉ đường đến|đi đến|đi tới|tìm đường đến|tìm)\s+/i, '')
       .trim();
@@ -316,13 +477,13 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
       if (hits[0]) {
         const dest = hits[0];
         setVoiceStatus(`Dẫn đường đến ${dest.name}`);
-        speakGuidance(`Bắt đầu dẫn đường đến ${dest.name}.`, settings, true);
+        speakGuidance(`Bắt đầu dẫn đường xe máy đến ${dest.name}.`, settings, true);
         await onNavigateToPlace(dest);
         nudgeCamera({ lat: dest.lat, lng: dest.lng }, 16.2, 0);
-        setActiveTab('map');
+        setActiveTab('moto');
         flashWatchNotice(`Đi tới ${dest.name}`);
       } else {
-        setVoiceStatus(`Không tìm thấy "${query || trimmed}". Hãy thử nói tên đường cụ thể.`);
+        setVoiceStatus(`Không tìm thấy "${query || trimmed}". Thử nói tên đường cụ thể.`);
       }
     } catch {
       setVoiceStatus('Lỗi kết nối khi xử lý lệnh giọng nói.');
@@ -365,7 +526,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
       rec.onend = () => setIsListening(false);
       recognitionRef.current = rec;
       setIsListening(true);
-      setVoiceStatus('Đang nghe tiếng Việt... Hãy nói địa chỉ hoặc lệnh!');
+      setVoiceStatus('Đang nghe tiếng Việt... Hãy nói địa chỉ hoặc lệnh xe máy!');
       rec.start();
     } catch {
       setIsListening(false);
@@ -373,32 +534,51 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
     }
   }
 
-  function copyEmergencyCoords() {
-    const text = `${emergencyPos.lat.toFixed(5)}°N, ${emergencyPos.lng.toFixed(5)}°E`;
-    if (navigator.clipboard?.writeText) {
+  function shareEtaOrEmergency(mode: 'eta' | 'sos') {
+    const coordText = `${emergencyPos.lat.toFixed(5)}°N, ${emergencyPos.lng.toFixed(5)}°E`;
+    const mapUrl = `https://vietdo-map.cloud.run/?lat=${emergencyPos.lat.toFixed(5)}&lng=${emergencyPos.lng.toFixed(5)}`;
+    const text =
+      mode === 'eta'
+        ? `Mình đang đi xe máy trên ${roadIntel?.roadName || 'lộ trình ViệtĐồ'}${activeRoute ? ` tới ${activeRoute.destination.name} (còn ${formatDuration(activeRoute.totalDurationSeconds)})` : ''}. Vị trí: ${coordText} — ${mapUrl}`
+        : `SOS KHẨN CẤP (ViệtĐồ): Tọa độ WGS-84 ${coordText} — ${mapUrl}`;
+
+    if (navigator.share) {
+      void navigator.share({ title: 'ViệtĐồ 3D Moto', text }).catch(() => {
+        if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(text).catch(() => {});
+      });
+    } else if (navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(text).catch(() => {});
     }
-    flashWatchNotice(`Đã chép WGS-84: ${text}`);
+    flashWatchNotice(mode === 'eta' ? 'Đã chép tin nhắn ETA cho người thân' : `Đã chép SOS WGS-84: ${coordText}`);
   }
 
   return (
-    <div className="watch-modal-backdrop" role="dialog" aria-modal="true" aria-label="Giao diện Apple Watch 3D">
+    <div className="watch-modal-backdrop" role="dialog" aria-modal="true" aria-label="Buồng lái Apple Watch Xe Máy 3D">
       <div className="watch-modal-shell">
         <div className="watch-modal-header">
           <div className="watch-modal-title-row">
             <DongSonCrestSvg size={24} />
             <div>
-              <h3>Apple Watch 3D • ViệtĐồ v6.0</h3>
-              <p>QCVN 41 động • Đỗ xe 🅿️ • Khóa mưa • Luôn sáng</p>
+              <h3>Apple Watch Moto HUD • v6.5</h3>
+              <p>Nhìn 0.5s khi lái xe máy • Nắng gắt • Camera AI • Xi-nhan</p>
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng xem Apple Watch 3D">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng xem Apple Watch Moto HUD">
             <X size={18} />
           </button>
         </div>
 
-        {/* Thanh chuyển nhanh 3 chế độ Watch: Bản đồ 3D • Giọng nói • Hay đến ★ */}
-        <div className="watch-mode-tabs" role="tablist">
+        {/* 4 tab chuẩn người lái xe máy: Lái xe HUD • Bản đồ 3D • Giọng nói • Tiện ích */}
+        <div className="watch-mode-tabs watch-mode-tabs-4" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'moto'}
+            className={`watch-tab-btn ${activeTab === 'moto' ? 'active' : ''}`}
+            onClick={() => setActiveTab('moto')}
+          >
+            <Navigation size={12} /> Lái xe
+          </button>
           <button
             type="button"
             role="tab"
@@ -406,7 +586,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
             className={`watch-tab-btn ${activeTab === 'map' ? 'active' : ''}`}
             onClick={() => setActiveTab('map')}
           >
-            <MapIcon size={13} /> Bản đồ 3D
+            <MapIcon size={12} /> Bản đồ
           </button>
           <button
             type="button"
@@ -415,7 +595,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
             className={`watch-tab-btn ${activeTab === 'voice' ? 'active' : ''}`}
             onClick={() => setActiveTab('voice')}
           >
-            <Mic size={13} /> Giọng nói
+            <Mic size={12} /> Giọng nói
           </button>
           <button
             type="button"
@@ -424,173 +604,308 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
             className={`watch-tab-btn ${activeTab === 'favorites' ? 'active' : ''}`}
             onClick={() => setActiveTab('favorites')}
           >
-            <Star size={13} /> Hay đến ({favoritePlaces.length})
+            <Star size={12} /> Tiện ích
           </button>
         </div>
 
         <div className="watch-case-wrap">
           {/* Vỏ khung Apple Watch Ultra 49mm Titanium */}
           <div className="watch-bezel">
-            <div className="watch-screen">
-              {/* TAB 1: BẢN ĐỒ 3D TRỰC TIẾP + CHẾ ĐỘ LUÔN SÁNG AOD */}
-              {activeTab === 'map' && (
-                <>
-                  {aodPreview ? (
-                    <div className="watch-aod-screen">
-                      <div className="watch-aod-badge">
-                        <span className="vn-live-pulse" />
-                        <span>LUÔN SÁNG • OLED</span>
-                      </div>
-                      <div className="watch-aod-arrow" style={{ color: urgencyColor }}>
-                        {activeRoute ? <CornerUpRight size={44} /> : <Navigation size={40} />}
-                      </div>
-                      <div className="watch-aod-dist" style={{ color: isOverspeed ? '#f87171' : urgencyColor }}>
-                        {activeRoute
-                          ? formatDistance(stepDistMeters, settings.distanceUnit)
-                          : `${Math.round(speedKmh)} km/h`}
-                      </div>
-                      {activeRoute && (
-                        <div className="watch-aod-bar">
-                          <span style={{ width: `${turnProgressPct}%`, background: urgencyColor }} />
-                        </div>
-                      )}
-                      <div className="watch-aod-street">
-                        {activeRoute
-                          ? primaryStep?.instruction || activeRoute.destination.name
-                          : roadIntel?.roadName || 'Sẵn sàng dẫn đường 3D'}
-                      </div>
-                      <div className="watch-aod-meta">
-                        <span>P.127: {effectiveLimit}</span>
-                        <span>•</span>
-                        <span>{activeRoute ? formatDuration(activeRoute.totalDurationSeconds) : clockText}</span>
-                      </div>
+            <div className={`watch-screen ${sunlightMode ? 'sunlight-mode' : ''}`}>
+              {/* TAB 1 (MẶC ĐỊNH): MOTO HUD 0.5 GIÂY SIÊU TRỰC QUAN CHO XE MÁY */}
+              {activeTab === 'moto' && (
+                <div className={`watch-moto-hud ${sunlightMode ? 'sunlight' : ''}`}>
+                  {/* 1. Dải cảnh báo thông minh xe máy (P.104 / Camera AI / Mưa trơn / Thời tiết) */}
+                  {isMotorbikeForbidden ? (
+                    <div className="moto-alert-ribbon danger">
+                      <span>⛔ P.104 CẤM XE MÁY • CHUYỂN HƯỚNG!</span>
                     </div>
+                  ) : demoStage?.alertBadge ? (
+                    <div className="moto-alert-ribbon camera">
+                      <span>📷 {demoStage.alertBadge}</span>
+                    </div>
+                  ) : nearestPriority ? (
+                    <div className={`moto-alert-ribbon ${nearestPriority.alert.kind === 'camera' || nearestPriority.alert.kind === 'no_motorbike' ? 'camera' : 'info'}`}>
+                      <strong>{nearestPriority.alert.signCode}</strong>
+                      <span>
+                        {formatDistance(nearestPriority.distanceMeters, settings.distanceUnit)} • {nearestPriority.alert.title}
+                      </span>
+                    </div>
+                  ) : isRaining ? (
+                    <button
+                      type="button"
+                      className="moto-alert-ribbon rain"
+                      onClick={() => {
+                        setRainGuard((v) => !v);
+                        flashWatchNotice(rainGuard ? 'Đã tắt Khóa mưa' : 'Đã bật Khóa mưa');
+                      }}
+                    >
+                      <CloudRain size={11} />
+                      <span>{weather?.label} • {rainGuard ? 'Đã khóa mưa' : 'Chạm khóa mưa'}</span>
+                    </button>
                   ) : (
-                    <>
-                      <div className="watch-map-surface">
-                        <Viet3DMapCanvas
-                          center={watchCenter}
-                          zoom={watchZoom}
-                          bearing={watchBearing}
-                          cameraTick={watchTick}
-                          tileVersion={tileVersion}
-                          settings={{
-                            ...settings,
-                            enable3DMode: watch3D,
-                            show3DBuildings: true,
-                            show3DTerrain: true,
-                            pitch3DDegrees: 62,
-                          }}
-                          isNavigating={Boolean(activeRoute)}
-                          userLocation={userLocation}
-                          gpsAccuracyMeters={gpsAccuracyMeters}
-                          places={[]}
-                          roadAlerts={roadAlerts}
-                          selectedPlace={selectedPlace}
-                          homePlace={homePlace}
-                          workPlace={workPlace}
-                          activeRoute={activeRoute}
-                          onSelectPlace={() => {}}
-                          onTapCoordinate={() => {}}
-                          onCameraChange={(c, z, b) => {
-                            setWatchCenter(c);
-                            setWatchZoom(z);
-                            setWatchBearing(b);
-                          }}
-                        />
+                    <div className="moto-status-strip">
+                      <span className="moto-live-badge">
+                        <span className={`watch-awake-dot ${alwaysAwake ? 'on' : ''}`} />
+                        {weather ? `${Math.round(weather.tempC)}°C • ${weather.label}` : 'MOTO HUD 0.5s'}
+                      </span>
+                      <span className="moto-clock">{clockText}</span>
+                    </div>
+                  )}
+
+                  {/* 2. Khối Mũi tên khổng lồ + Khoảng cách 3 cấp + Nhắc bật xi-nhan (Chạm = Đọc lại qua mũ BH) */}
+                  <button
+                    type="button"
+                    className="moto-primary-card"
+                    onClick={speakCurrentMotoGuidance}
+                    aria-label="Chạm để đọc lại chỉ dẫn qua loa hoặc tai nghe mũ bảo hiểm"
+                  >
+                    <div
+                      className="moto-arrow-box"
+                      style={{
+                        color: urgencyColor,
+                        borderColor: urgencyColor,
+                      }}
+                    >
+                      {renderTurnIcon(directionKind, 34)}
+                    </div>
+                    <div className="moto-dist-col">
+                      <div className="moto-dist-big" style={{ color: urgencyColor }}>
+                        {hasGuidance
+                          ? formatDistance(activeDistMeters, settings.distanceUnit)
+                          : `${Math.round(displaySpeed)} km/h`}
                       </div>
-
-                      {/* Bảng chỉ hướng nhìn-là-biết đổi màu theo độ gấp khoảng cách rẽ */}
-                      {activeRoute ? (
-                        <div className="watch-glance-banner">
-                          <div className="watch-glance-row">
-                            <div className="watch-glance-ico" style={{ color: urgencyColor }}>
-                              <CornerUpRight size={20} />
-                            </div>
-                            <div className="watch-glance-copy">
-                              <strong>{formatDistance(stepDistMeters, settings.distanceUnit)}</strong>
-                              <span>{primaryStep?.instruction || activeRoute.destination.name}</span>
-                            </div>
-                          </div>
-                          <div className="watch-glance-bar">
-                            <span style={{ width: `${turnProgressPct}%`, background: urgencyColor }} />
-                          </div>
-                        </div>
+                      {showTurnSignal ? (
+                        <span className="moto-signal-pill">
+                          <Zap size={9} /> BẬT XI-NHAN
+                        </span>
                       ) : (
-                        <div className="watch-hud-top">
-                          <button
-                            type="button"
-                            className="watch-mic-mini"
-                            onClick={() => setActiveTab('voice')}
-                            aria-label="Ra lệnh giọng nói"
-                          >
-                            <Mic size={12} />
-                          </button>
-                          <span className="watch-road-pill">
-                            <span className={`watch-awake-dot ${alwaysAwake ? 'on' : ''}`} />
-                            {roadIntel?.roadName || 'ViệtĐồ 3D'}
-                          </span>
-                          <span className="watch-clock">{clockText}</span>
-                        </div>
+                        <span className="moto-lane-hint">{laneHint}</span>
                       )}
+                    </div>
+                  </button>
 
-                      {/* Lớp khóa cảm ứng đi mưa chống giọt nước bấm nhầm */}
-                      {rainGuard && (
-                        <div className="watch-rain-overlay" aria-label="Đang bật khóa cảm ứng đi mưa">
-                          <span className="watch-rain-pill">
-                            <CloudRain size={11} /> Khóa mưa • Chống chạm nhầm
-                          </span>
-                        </div>
-                      )}
+                  {/* 3. Thanh tiến độ áp sát ngã rẽ dày 6px */}
+                  <div className="moto-progress-track">
+                    <span
+                      style={{
+                        width: `${hasGuidance ? turnProgressPct : 22}%`,
+                        background: urgencyColor,
+                      }}
+                    />
+                  </div>
 
-                      {watchNotice && <div className="watch-mini-toast">{watchNotice}</div>}
-
-                      {/* Cụm Tốc độ P.127 động + Biển báo QCVN 41 + GPS */}
-                      <div className="watch-hud-bottom">
-                        <div className={`watch-speed-pill ${isOverspeed ? 'overspeed' : ''}`}>
-                          <VietTrafficSignSvg kind="speed_sign" speedLimit={effectiveLimit} size={26} />
-                          <div className="watch-speed-val">
-                            <strong>{Math.round(speedKmh)}</strong>
-                            <span>km/h</span>
-                          </div>
-                        </div>
-
-                        {nearest ? (
-                          <div className="watch-alert-mini">
-                            <VietTrafficSignSvg kind={nearest.alert.kind} speedLimit={nearest.alert.speedLimitKmh} size={18} />
-                            <span>
-                              {nearest.alert.signCode} • {formatDistance(nearest.distanceMeters, settings.distanceUnit)}
-                            </span>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="watch-fav-mini"
-                            onClick={() => setActiveTab('favorites')}
-                          >
-                            <Star size={11} /> Hay đến
-                          </button>
-                        )}
-
+                  {/* 4. Tên đường rẽ in đậm + Ngã rẽ kế tiếp + Nút chạy thử dẫn đường xe máy */}
+                  <div className="moto-street-card">
+                    <div className="moto-street-main">{turnTitle}</div>
+                    {nextTurnTitle ? (
+                      <div className="moto-street-next">
+                        <strong>Tiếp:</strong> <span>{nextTurnTitle}</span>
+                      </div>
+                    ) : (
+                      <div className="moto-demo-row">
                         <button
                           type="button"
-                          className="watch-gps-mini"
-                          onClick={() => nudgeCamera(userLocation ?? center, 16.2, 0)}
-                          aria-label="Về tâm vị trí trên Watch"
+                          className={`moto-demo-btn ${motoDemoIndex !== null ? 'running' : ''}`}
+                          onClick={() => {
+                            if (motoDemoIndex !== null) {
+                              setMotoDemoIndex(null);
+                              flashWatchNotice('Đã dừng mô phỏng');
+                            } else {
+                              setMotoDemoIndex(0);
+                              flashWatchNotice('Mô phỏng dẫn đường Xe máy 3 cấp');
+                            }
+                          }}
                         >
-                          <LocateFixed size={13} />
+                          {motoDemoIndex !== null ? <Square size={9} /> : <Play size={9} />}
+                          {motoDemoIndex !== null ? 'Dừng mô phỏng' : 'Chạy thử Moto HUD'}
+                        </button>
+                        <button
+                          type="button"
+                          className="moto-voice-mini-btn"
+                          onClick={speakCurrentMotoGuidance}
+                          aria-label="Đọc lại chỉ dẫn"
+                        >
+                          <Volume2 size={11} />
                         </button>
                       </div>
-                    </>
+                    )}
+                  </div>
+
+                  {/* 5. Thanh tốc độ P.127 Xe máy + ETA + Chuyển nhanh Bản đồ 3D */}
+                  <div className={`moto-bottom-bar ${isOverspeed ? 'overspeed' : ''}`}>
+                    <VietTrafficSignSvg
+                      kind={isMotorbikeForbidden ? 'no_motorbike' : 'speed_sign'}
+                      speedLimit={effectiveLimit || 50}
+                      size={26}
+                    />
+                    <div className="moto-speed-meta">
+                      <strong>{Math.round(displaySpeed)} km/h</strong>
+                      <span>
+                        {demoStage
+                          ? `${demoStage.etaText} • ${demoStage.remainText}`
+                          : activeRoute
+                            ? `${formatDuration(activeRoute.totalDurationSeconds)} • ${formatDistance(activeRoute.totalDistanceMeters, settings.distanceUnit)}`
+                            : `P.127: ${effectiveLimit || 50} km/h`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="moto-map-jump-btn"
+                      onClick={() => setActiveTab('map')}
+                      aria-label="Xem bản đồ 3D"
+                      title="Xem bản đồ 3D"
+                    >
+                      <MapIcon size={12} />
+                    </button>
+                  </div>
+
+                  {rainGuard && (
+                    <div className="watch-rain-overlay" aria-label="Đang bật khóa cảm ứng đi mưa">
+                      <span className="watch-rain-pill">
+                        <CloudRain size={11} /> Khóa mưa • Chống chạm nhầm
+                      </span>
+                    </div>
                   )}
+
+                  {watchNotice && <div className="watch-mini-toast">{watchNotice}</div>}
+                </div>
+              )}
+
+              {/* TAB 2: BẢN ĐỒ 3D TRỰC TIẾP TỰ ĐỘNG ZOOM THEO TỐC ĐỘ XE MÁY */}
+              {activeTab === 'map' && (
+                <>
+                  <div className="watch-map-surface">
+                    <Viet3DMapCanvas
+                      center={watchCenter}
+                      zoom={adaptiveZoom}
+                      bearing={watchBearing}
+                      cameraTick={watchTick}
+                      tileVersion={tileVersion}
+                      settings={{
+                        ...settings,
+                        enable3DMode: watch3D,
+                        show3DBuildings: true,
+                        show3DTerrain: true,
+                        pitch3DDegrees: 62,
+                      }}
+                      isNavigating={hasGuidance}
+                      userLocation={userLocation}
+                      gpsAccuracyMeters={gpsAccuracyMeters}
+                      places={[]}
+                      roadAlerts={roadAlerts}
+                      selectedPlace={selectedPlace}
+                      homePlace={homePlace}
+                      workPlace={workPlace}
+                      activeRoute={activeRoute}
+                      onSelectPlace={() => {}}
+                      onTapCoordinate={() => {}}
+                      onCameraChange={(c, z, b) => {
+                        setWatchCenter(c);
+                        setWatchZoom(z);
+                        setWatchBearing(b);
+                      }}
+                    />
+                  </div>
+
+                  {hasGuidance ? (
+                    <button
+                      type="button"
+                      className="watch-glance-banner watch-glance-clickable"
+                      onClick={() => setActiveTab('moto')}
+                    >
+                      <div className="watch-glance-row">
+                        <div className="watch-glance-ico" style={{ color: urgencyColor }}>
+                          {renderTurnIcon(directionKind, 20)}
+                        </div>
+                        <div className="watch-glance-copy">
+                          <strong>{formatDistance(activeDistMeters, settings.distanceUnit)}</strong>
+                          <span>{turnTitle}</span>
+                        </div>
+                      </div>
+                      <div className="watch-glance-bar">
+                        <span style={{ width: `${turnProgressPct}%`, background: urgencyColor }} />
+                      </div>
+                    </button>
+                  ) : (
+                    <div className="watch-hud-top">
+                      <button
+                        type="button"
+                        className="watch-mic-mini"
+                        onClick={() => setActiveTab('voice')}
+                        aria-label="Ra lệnh giọng nói"
+                      >
+                        <Mic size={12} />
+                      </button>
+                      <span className="watch-road-pill">
+                        <span className={`watch-awake-dot ${alwaysAwake ? 'on' : ''}`} />
+                        {roadIntel?.roadName || 'ViệtĐồ 3D'}
+                      </span>
+                      <span className="watch-clock">{clockText}</span>
+                    </div>
+                  )}
+
+                  {rainGuard && (
+                    <div className="watch-rain-overlay" aria-label="Đang bật khóa cảm ứng đi mưa">
+                      <span className="watch-rain-pill">
+                        <CloudRain size={11} /> Khóa mưa • Chống chạm nhầm
+                      </span>
+                    </div>
+                  )}
+
+                  {watchNotice && <div className="watch-mini-toast">{watchNotice}</div>}
+
+                  <div className="watch-hud-bottom">
+                    <div className={`watch-speed-pill ${isOverspeed ? 'overspeed' : ''}`}>
+                      <VietTrafficSignSvg
+                        kind={isMotorbikeForbidden ? 'no_motorbike' : 'speed_sign'}
+                        speedLimit={effectiveLimit || 50}
+                        size={26}
+                      />
+                      <div className="watch-speed-val">
+                        <strong>{Math.round(displaySpeed)}</strong>
+                        <span>km/h</span>
+                      </div>
+                    </div>
+
+                    {nearestPriority ? (
+                      <div className="watch-alert-mini">
+                        <VietTrafficSignSvg
+                          kind={nearestPriority.alert.kind}
+                          speedLimit={nearestPriority.alert.speedLimitKmh}
+                          size={18}
+                        />
+                        <span>
+                          {nearestPriority.alert.signCode} • {formatDistance(nearestPriority.distanceMeters, settings.distanceUnit)}
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="watch-fav-mini"
+                        onClick={() => setActiveTab('moto')}
+                      >
+                        <Navigation size={11} /> Moto HUD
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="watch-gps-mini"
+                      onClick={() => nudgeCamera(userLocation ?? center, 16.4, 0)}
+                      aria-label="Về tâm vị trí trên Watch"
+                    >
+                      <LocateFixed size={13} />
+                    </button>
+                  </div>
                 </>
               )}
 
-              {/* TAB 2: RA LỆNH GIỌNG NÓI TIẾNG VIỆT TRÊN APPLE WATCH */}
+              {/* TAB 3: RA LỆNH GIỌNG NÓI TIẾNG VIỆT (RẢNH TAY MŨ BẢO HIỂM) */}
               {activeTab === 'voice' && (
                 <div className="watch-panel-screen">
                   <div className="watch-panel-head">
-                    <span>🎙️ Ra lệnh Giọng nói</span>
+                    <span>🎙️ Giọng nói Mũ BH</span>
                     <span className="watch-clock">{clockText}</span>
                   </div>
 
@@ -615,27 +930,27 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                     <button type="button" onClick={() => void executeVietnameseVoiceCommand('Đến cơ quan')}>
                       <Building2 size={11} /> Cơ quan
                     </button>
+                    <button type="button" onClick={() => void executeVietnameseVoiceCommand('Tìm cây xăng')}>
+                      <Fuel size={11} /> Cây xăng
+                    </button>
+                    <button type="button" onClick={() => void executeVietnameseVoiceCommand('Tìm sửa xe máy')}>
+                      <Wrench size={11} /> Sửa xe
+                    </button>
                     <button type="button" onClick={() => void executeVietnameseVoiceCommand('Ghim đỗ xe')}>
                       <CarFront size={11} /> Ghim xe 🅿️
                     </button>
                     <button type="button" onClick={() => void executeVietnameseVoiceCommand('Tìm xe')}>
                       <Navigation size={11} /> Tìm xe
                     </button>
-                    <button type="button" onClick={() => void executeVietnameseVoiceCommand('Tìm cây xăng')}>
-                      <Fuel size={11} /> Cây xăng
-                    </button>
-                    <button type="button" onClick={() => void executeVietnameseVoiceCommand('Lưu điểm này')}>
-                      <Star size={11} /> Lưu điểm ★
-                    </button>
                   </div>
                 </div>
               )}
 
-              {/* TAB 3: ĐIỂM HAY ĐẾN ★ • ĐỖ XE 🅿️ • KHẨN CẤP WGS-84 */}
+              {/* TAB 4: TIỆN ÍCH XE MÁY (NHÀ / CƠ QUAN / PIT-STOP / ĐỖ XE 🅿️ / CHIA SẺ ETA / SOS) */}
               {activeTab === 'favorites' && (
                 <div className="watch-panel-screen watch-fav-screen">
                   <div className="watch-panel-head">
-                    <span>★ Hay đến & 🅿️ Đỗ xe</span>
+                    <span>🏍️ Tiện ích & 🅿️ Đỗ xe</span>
                     <span className="watch-clock">{clockText}</span>
                   </div>
 
@@ -647,7 +962,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                         if (homePlace) {
                           void onNavigateToPlace(homePlace);
                           nudgeCamera({ lat: homePlace.lat, lng: homePlace.lng }, 16.2, 0);
-                          setActiveTab('map');
+                          setActiveTab('moto');
                           flashWatchNotice('Đang đi về Nhà');
                         } else {
                           onSaveHome();
@@ -655,7 +970,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                         }
                       }}
                     >
-                      <Home size={13} /> {homePlace ? 'Về Nhà' : 'Lưu Nhà'}
+                      <Home size={12} /> {homePlace ? 'Về Nhà' : 'Lưu Nhà'}
                     </button>
                     <button
                       type="button"
@@ -664,7 +979,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                         if (workPlace) {
                           void onNavigateToPlace(workPlace);
                           nudgeCamera({ lat: workPlace.lat, lng: workPlace.lng }, 16.2, 0);
-                          setActiveTab('map');
+                          setActiveTab('moto');
                           flashWatchNotice('Đang đi Cơ quan');
                         } else {
                           onSaveWork();
@@ -672,11 +987,36 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                         }
                       }}
                     >
-                      <Building2 size={13} /> {workPlace ? 'Cơ quan' : 'Lưu C.Q'}
+                      <Building2 size={12} /> {workPlace ? 'Cơ quan' : 'Lưu C.Q'}
                     </button>
                   </div>
 
-                  {/* Hàng Ghim vị trí đỗ xe / Tìm lại xe 1 chạm */}
+                  {/* Trạm dừng Pit-Stop xe máy 1 chạm: Cây xăng • Sửa xe vá lốp */}
+                  <div className="watch-pitstop-row">
+                    <button
+                      type="button"
+                      className="watch-pit-btn fuel"
+                      onClick={() => void executeVietnameseVoiceCommand('Tìm cây xăng')}
+                    >
+                      <Fuel size={11} /> Cây xăng
+                    </button>
+                    <button
+                      type="button"
+                      className="watch-pit-btn repair"
+                      onClick={() => void executeVietnameseVoiceCommand('Tìm sửa xe máy')}
+                    >
+                      <Wrench size={11} /> Sửa xe
+                    </button>
+                    <button
+                      type="button"
+                      className="watch-pit-btn eta"
+                      onClick={() => shareEtaOrEmergency('eta')}
+                    >
+                      <Share2 size={11} /> Gửi ETA
+                    </button>
+                  </div>
+
+                  {/* Ghim vị trí đỗ xe / Tìm lại xe 1 chạm */}
                   <div className="watch-park-row">
                     {parkedPlace ? (
                       <>
@@ -686,7 +1026,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                           onClick={() => {
                             void onNavigateToPlace(parkedPlace);
                             nudgeCamera({ lat: parkedPlace.lat, lng: parkedPlace.lng }, 16.5, 0);
-                            setActiveTab('map');
+                            setActiveTab('moto');
                             flashWatchNotice('Dẫn đường Tìm xe 🅿️');
                           }}
                         >
@@ -730,7 +1070,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                       type="text"
                       value={favInput}
                       onChange={(e) => setFavInput(e.target.value)}
-                      placeholder="Tên điểm hay đến..."
+                      placeholder="Lưu điểm hay đến..."
                       maxLength={20}
                     />
                     <button type="submit" aria-label="Lưu vị trí hiện tại">
@@ -741,7 +1081,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                   <div className="watch-fav-list">
                     {favoritePlaces.length === 0 ? (
                       <div className="watch-fav-empty">
-                        Nhập tên hoặc bấm <strong>+</strong> để lưu vị trí làm Điểm hay đến ★.
+                        Bấm <strong>+</strong> để lưu vị trí đang xem làm Điểm hay đến ★.
                       </div>
                     ) : (
                       favoritePlaces.map((place) => (
@@ -752,7 +1092,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                             onClick={() => {
                               void onNavigateToPlace(place);
                               nudgeCamera({ lat: place.lat, lng: place.lng }, 16.2, 0);
-                              setActiveTab('map');
+                              setActiveTab('moto');
                               flashWatchNotice(`Đi tới ${place.name}`);
                             }}
                           >
@@ -772,12 +1112,11 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                     )}
                   </div>
 
-                  {/* Tọa độ cứu hộ khẩn cấp chuẩn WGS-84 */}
                   <button
                     type="button"
                     className="watch-sos-box"
-                    onClick={copyEmergencyCoords}
-                    title="Chạm để sao chép tọa độ cứu hộ WGS-84"
+                    onClick={() => shareEtaOrEmergency('sos')}
+                    title="Chạm để gửi/chép tọa độ cứu hộ WGS-84"
                   >
                     <ShieldAlert size={11} />
                     <span>
@@ -821,21 +1160,23 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           </div>
         </div>
 
-        {/* Thanh điều khiển Luôn sáng (Wake Lock), Khóa mưa & Always-On OLED */}
+        {/* Thanh 3 nút cỡ găng tay: Nắng gắt • Khóa mưa • Luôn sáng */}
         <div className="watch-modal-footer watch-modal-footer-3">
           <button
             type="button"
-            className={`btn-secondary watch-awake-btn ${alwaysAwake ? 'active' : ''}`}
-            onClick={() => setAlwaysAwake((v) => !v)}
+            className={`btn-secondary watch-sun-btn ${sunlightMode ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('moto');
+              setSunlightMode((v) => !v);
+            }}
           >
-            <Sun size={13} /> {alwaysAwake ? 'Sáng: BẬT' : 'Sáng: TẮT'}
+            {sunlightMode ? <Moon size={13} /> : <Sun size={13} />} {sunlightMode ? 'Nền Đêm' : 'Nắng gắt'}
           </button>
           <button
             type="button"
             className={`btn-secondary watch-rain-btn ${rainGuard ? 'active' : ''}`}
             onClick={() => {
-              setActiveTab('map');
-              setAodPreview(false);
+              if (activeTab !== 'moto' && activeTab !== 'map') setActiveTab('moto');
               setRainGuard((v) => !v);
             }}
           >
@@ -843,13 +1184,10 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           </button>
           <button
             type="button"
-            className={`btn-secondary ${aodPreview ? 'watch-awake-btn active' : ''}`}
-            onClick={() => {
-              setActiveTab('map');
-              setAodPreview((v) => !v);
-            }}
+            className={`btn-secondary watch-awake-btn ${alwaysAwake ? 'active' : ''}`}
+            onClick={() => setAlwaysAwake((v) => !v)}
           >
-            {aodPreview ? 'Bản đồ 3D' : 'Always-On'}
+            <Zap size={13} /> {alwaysAwake ? 'Sáng: BẬT' : 'Sáng: TẮT'}
           </button>
         </div>
       </div>

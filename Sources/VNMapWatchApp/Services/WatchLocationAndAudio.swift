@@ -109,9 +109,25 @@ public final class HapticTurnEngine {
             device.play(.failure)
         }
     }
+
+    /// Kiểu rung cảnh báo Camera AI phạt nguội / Đường cấm xe máy P.104 (1 nhịp thông báo + 1 nhịp mạnh)
+    public func playCameraOrDangerAlert() {
+        guard AppSettingsStore.shared.settings.hapticFeedbackEnabled else { return }
+        let device = WKInterfaceDevice.current()
+        device.play(.notification)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+            device.play(.retry)
+        }
+    }
+
+    /// Rung nhẹ nhắc bật đèn xi-nhan trước ngã rẽ 120m (không gây giật mình tay lái)
+    public func playTurnSignalCue() {
+        guard AppSettingsStore.shared.settings.hapticFeedbackEnabled else { return }
+        WKInterfaceDevice.current().play(.directionUp)
+    }
 }
 
-/// Giọng đọc chỉ đường tiếng Việt / tiếng Anh tự nhiên qua loa Apple Watch hoặc AirPods.
+/// Giọng đọc chỉ đường tiếng Việt tối ưu cho loa Apple Watch & tai nghe Bluetooth mũ bảo hiểm (tự giảm âm nhạc khi đọc).
 @MainActor
 public final class VietnameseVoiceGuide {
     public static let shared = VietnameseVoiceGuide()
@@ -119,16 +135,21 @@ public final class VietnameseVoiceGuide {
     public var isMuted: Bool = false
 
     private init() {
+        configureHelmetAudioSession()
+    }
+
+    public func configureHelmetAudioSession() {
         try? AVAudioSession.sharedInstance().setCategory(
             .playback,
-            mode: .default,
-            options: [.duckOthers]
+            mode: .voicePrompt,
+            options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]
         )
     }
 
     public func speak(_ text: String) {
         let cfg = AppSettingsStore.shared.settings
         guard !isMuted, cfg.voiceGuidanceEnabled, !text.isEmpty else { return }
+        configureHelmetAudioSession()
         try? AVAudioSession.sharedInstance().setActive(true)
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
@@ -260,7 +281,7 @@ public enum WatchVoiceCommandParser {
             return .toggle3D
         }
 
-        let categories = ["cây xăng", "trạm sạc", "bệnh viện", "cà phê", "atm", "gửi xe", "quán ăn", "nhà hàng"]
+        let categories = ["cây xăng", "sửa xe", "vá lốp", "trạm sạc", "nhà thuốc", "bệnh viện", "cà phê", "atm", "gửi xe", "quán ăn"]
         for cat in categories where lower.contains(cat) {
             return .searchCategory(cat.capitalized)
         }

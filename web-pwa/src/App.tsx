@@ -230,6 +230,7 @@ export function App() {
   const nearbySigns = useMemo<NearbySignDisplay[]>(() => {
     const refCoord = userLocation ?? center;
     const priorityWeight: Record<RoadAlertItem['kind'], number> = {
+      no_motorbike: 0.45,
       camera: 0.55,
       speed_sign: 0.65,
       construction: 0.72,
@@ -1602,6 +1603,7 @@ export function App() {
           roadIntel={roadIntel}
           roadAlerts={roadAlerts}
           nearbySigns={nearbySigns}
+          weather={liveSync?.weather ?? null}
           homePlace={homePlace}
           workPlace={workPlace}
           parkedPlace={parkedPlace}

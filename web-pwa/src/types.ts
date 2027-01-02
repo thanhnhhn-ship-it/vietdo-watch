@@ -24,6 +24,7 @@ export interface LiveWeatherInfo {
 export type RoadAlertKind =
   | 'camera'
   | 'speed_sign'
+  | 'no_motorbike'
   | 'construction'
   | 'school_zone'
   | 'traffic_light'

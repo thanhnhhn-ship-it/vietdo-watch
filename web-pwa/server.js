@@ -886,6 +886,24 @@ async function fetchRoadIntelAndSigns(lat, lng, forceRefresh = false) {
         bestRoadScore = score;
         bestRoad = inferVietnamSpeedFromClass(tags.highway, tags);
       }
+      // Cảnh báo đoạn đường / cầu vượt / hầm chui / cao tốc cấm xe máy (Biển P.104)
+      if (
+        tags.highway === 'motorway' ||
+        tags.highway === 'motorway_link' ||
+        tags.motorcycle === 'no' ||
+        tags.moped === 'no'
+      ) {
+        rawAlerts.push({
+          id: `nomoto-${el.id}`,
+          kind: 'no_motorbike',
+          signCode: 'P.104',
+          title: tags.name ? `Cấm xe máy: ${tags.name}` : 'Đoạn đường cấm mô tô / xe máy',
+          subtitle: 'Không đi vào cao tốc, cầu vượt hoặc hầm cấm xe máy',
+          lat: Number(elLat),
+          lng: Number(elLng),
+          _d2: d2,
+        });
+      }
       // Nếu đoạn đường gần có gắn biển maxspeed rõ ràng, đánh dấu làm biển P.127
       const explicitSpd = parseMaxSpeedKmh(tags.maxspeed);
       if (explicitSpd && d2 > 0.0000002) {
@@ -911,7 +929,7 @@ async function fetchRoadIntelAndSigns(lat, lng, forceRefresh = false) {
         kind: 'camera',
         signCode: 'CAM',
         title: camSpeed ? `Camera bắn tốc độ (${camSpeed} km/h)` : 'Camera phạt nguội / Giám sát',
-        subtitle: tags.name || 'Tuân thủ làn đường & tốc độ',
+        subtitle: tags.name || 'Tuân thủ làn đường, đèn đỏ & tốc độ',
         speedLimitKmh: camSpeed,
         lat: Number(elLat),
         lng: Number(elLng),
@@ -1017,6 +1035,46 @@ async function fetchRoadIntelAndSigns(lat, lng, forceRefresh = false) {
   return result;
 }
 
+// Bộ đệm thời tiết mặt đường cho Apple Watch (10 phút theo ô 5km, miễn phí 100% qua Open-Meteo)
+const MOTO_WEATHER_TTL_MS = 10 * 60 * 1000;
+const motoWeatherCache = new Map();
+
+async function fetchMotoWeatherCached(lat, lng, forceRefresh = false) {
+  const key = `${(Math.round(lat * 20) / 20).toFixed(2)},${(Math.round(lng * 20) / 20).toFixed(2)}`;
+  const hit = motoWeatherCache.get(key);
+  if (!forceRefresh && hit && Date.now() - hit.fetchedAt < MOTO_WEATHER_TTL_MS) {
+    return hit.data;
+  }
+  try {
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,precipitation,rain,weather_code,wind_speed_10m,visibility&timezone=Asia/Ho_Chi_Minh`;
+    const resp = await fetch(u, { signal: AbortSignal.timeout(4500) });
+    const data = await resp.json().catch(() => ({}));
+    const cur = data?.current;
+    if (!cur) return hit?.data || null;
+    const tempC = Number(cur.temperature_2m ?? 0);
+    const rainMm = Number(cur.rain ?? cur.precipitation ?? 0);
+    const windKmh = Number(cur.wind_speed_10m ?? 0);
+    const visibilityM = Number(cur.visibility ?? 10000);
+    const code = Number(cur.weather_code ?? 0);
+    const desc = describeWeatherVi(code, rainMm, visibilityM);
+    const weather = {
+      tempC: Math.round(tempC * 10) / 10,
+      rainMm: Math.round(rainMm * 10) / 10,
+      windKmh: Math.round(windKmh),
+      visibilityKm: Math.round((visibilityM / 1000) * 10) / 10,
+      ...desc,
+    };
+    if (motoWeatherCache.size > 120) {
+      const firstKey = motoWeatherCache.keys().next().value;
+      if (firstKey) motoWeatherCache.delete(firstKey);
+    }
+    motoWeatherCache.set(key, { fetchedAt: Date.now(), data: weather });
+    return weather;
+  } catch {
+    return hit?.data || null;
+  }
+}
+
 app.get('/api/road-intel', async (req, res) => {
   const lat = Number(req.query.lat);
   const lng = Number(req.query.lng);
@@ -1024,10 +1082,14 @@ app.get('/api/road-intel', async (req, res) => {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     return res.status(400).json({ error: 'Tọa độ không hợp lệ.' });
   }
-  const data = await fetchRoadIntelAndSigns(lat, lng, forceRefresh);
+  const [data, weather] = await Promise.all([
+    fetchRoadIntelAndSigns(lat, lng, forceRefresh),
+    fetchMotoWeatherCached(lat, lng, forceRefresh),
+  ]);
   return res.status(200).json({
     roadIntel: data.roadIntel || inferFallbackRoadIntel(''),
     roadAlerts: data.roadAlerts,
+    weather,
   });
 });
 

@@ -698,7 +698,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="settings-card">
             <h3>Giới thiệu &amp; Bản quyền</h3>
             <p className="hint-text">
-              <strong>ViệtĐồ 3D v6.0</strong> — Bản đồ 3D Sống động iPhone &amp; Apple Watch Pro, Vệ tinh 2026 &amp; Cảnh báo QCVN 41.
+              <strong>ViệtĐồ 3D v6.5 • Moto HUD</strong> — Bản đồ 3D Sống động iPhone &amp; Apple Watch Xe máy 0.5s, Vệ tinh 2026 &amp; Cảnh báo QCVN 41.
               <br />
               Bản quyền tác giả: <strong>Phạm Ngọc Thanh (Agribank)</strong>.
               <br />
