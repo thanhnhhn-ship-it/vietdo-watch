@@ -42,11 +42,13 @@ public final class WatchSyncService: NSObject, ObservableObject {
         deliverPayload(payload, successText: "Đã phát lộ trình \"\(route.destination.name)\" sang Apple Watch")
     }
 
-    /// iPhone -> Apple Watch: Đồng bộ toàn bộ cài đặt chi tiết cùng vị trí Nhà & Cơ quan sang Watch.
+    /// iPhone ↔ Apple Watch: Đồng bộ cài đặt, Nhà, Cơ quan, Điểm hay đến ★ và Vị trí Đỗ xe 🅿️ hai chiều.
     public func sendSettingsToWatch(
         _ settings: SyncedAppSettingsPayload,
         home: VietnamPlace?,
-        work: VietnamPlace?
+        work: VietnamPlace?,
+        favorites: [VietnamPlace] = [],
+        parked: VietnamPlace? = nil
     ) {
         guard WCSession.isSupported() else { return }
         var payload: [String: Any] = [:]
@@ -59,8 +61,30 @@ public final class WatchSyncService: NSObject, ObservableObject {
         if let work, let workData = try? JSONEncoder().encode(work) {
             payload["work_json"] = workData
         }
+        if !favorites.isEmpty, let favData = try? JSONEncoder().encode(favorites) {
+            payload["favorites_json"] = favData
+        }
+        if let parked, let parkedData = try? JSONEncoder().encode(parked) {
+            payload["parked_json"] = parkedData
+        }
         guard !payload.isEmpty else { return }
-        deliverPayload(payload, successText: "Đã đồng bộ Cài đặt & Địa điểm sang Apple Watch")
+        deliverPayload(payload, successText: "Đã đồng bộ Cài đặt & Điểm hay đến sang thiết bị")
+    }
+
+    public func syncSavedPlacesTwoWay(
+        home: VietnamPlace?,
+        work: VietnamPlace?,
+        favorites: [VietnamPlace],
+        parked: VietnamPlace?
+    ) {
+        guard WCSession.isSupported() else { return }
+        var payload: [String: Any] = [:]
+        if let home, let d = try? JSONEncoder().encode(home) { payload["home_json"] = d }
+        if let work, let d = try? JSONEncoder().encode(work) { payload["work_json"] = d }
+        if let d = try? JSONEncoder().encode(favorites) { payload["favorites_json"] = d }
+        if let parked, let d = try? JSONEncoder().encode(parked) { payload["parked_json"] = d }
+        guard !payload.isEmpty else { return }
+        deliverPayload(payload, successText: "Đã đồng bộ Điểm hay đến ★ & Đỗ xe 🅿️")
     }
 
     private func deliverPayload(_ payload: [String: Any], successText: String) {
@@ -173,15 +197,30 @@ extension WatchSyncService: WCSessionDelegate {
     }
 
     nonisolated private func handleIncomingPayload(_ payload: [String: Any]) {
-        if let settingsData = payload["settings_json"] as? Data,
-           let incomingSettings = try? JSONDecoder().decode(SyncedAppSettingsPayload.self, from: settingsData) {
-            let homePlace = (payload["home_json"] as? Data).flatMap { try? JSONDecoder().decode(VietnamPlace.self, from: $0) }
-            let workPlace = (payload["work_json"] as? Data).flatMap { try? JSONDecoder().decode(VietnamPlace.self, from: $0) }
+        let incomingSettings = (payload["settings_json"] as? Data).flatMap {
+            try? JSONDecoder().decode(SyncedAppSettingsPayload.self, from: $0)
+        }
+        let homePlace = (payload["home_json"] as? Data).flatMap {
+            try? JSONDecoder().decode(VietnamPlace.self, from: $0)
+        }
+        let workPlace = (payload["work_json"] as? Data).flatMap {
+            try? JSONDecoder().decode(VietnamPlace.self, from: $0)
+        }
+        let favorites = (payload["favorites_json"] as? Data).flatMap {
+            try? JSONDecoder().decode([VietnamPlace].self, from: $0)
+        }
+        let parked = (payload["parked_json"] as? Data).flatMap {
+            try? JSONDecoder().decode(VietnamPlace.self, from: $0)
+        }
+
+        if incomingSettings != nil || homePlace != nil || workPlace != nil || favorites != nil || parked != nil {
             Task { @MainActor in
-                AppSettingsStore.shared.applySyncedPayload(incomingSettings)
+                if let incomingSettings { AppSettingsStore.shared.applySyncedPayload(incomingSettings) }
                 if let homePlace { SavedPlacesStore.shared.homePlace = homePlace }
                 if let workPlace { SavedPlacesStore.shared.workPlace = workPlace }
-                self.lastSyncMessage = "Đã nhận đồng bộ cài đặt mới từ iPhone"
+                if let favorites { SavedPlacesStore.shared.applySyncedFavorites(favorites) }
+                if let parked { SavedPlacesStore.shared.parkedLocation = parked }
+                self.lastSyncMessage = "Đã đồng bộ dữ liệu & Điểm hay đến mới nhất"
             }
         }
 

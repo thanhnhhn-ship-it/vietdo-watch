@@ -99,6 +99,16 @@ public final class HapticTurnEngine {
             device.play(.start)
         }
     }
+
+    /// Kiểu rung cảnh báo vượt quá tốc độ P.127 (2 nhịp cảnh báo mạnh dứt khoát)
+    public func playOverspeedAlert() {
+        guard AppSettingsStore.shared.settings.hapticFeedbackEnabled else { return }
+        let device = WKInterfaceDevice.current()
+        device.play(.failure)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+            device.play(.failure)
+        }
+    }
 }
 
 /// Giọng đọc chỉ đường tiếng Việt / tiếng Anh tự nhiên qua loa Apple Watch hoặc AirPods.
@@ -209,6 +219,8 @@ public final class WatchAlwaysOnSessionManager: NSObject, ObservableObject, WKEx
 public enum WatchVoiceIntent {
     case goHome
     case goWork
+    case parkHere
+    case findParkedCar
     case saveCurrentFavorite(String?)
     case searchCategory(String)
     case navigateToQuery(String)
@@ -226,6 +238,12 @@ public enum WatchVoiceCommandParser {
         }
         if lower.contains("cơ quan") || lower.contains("đi làm") || lower.contains("công ty") {
             return .goWork
+        }
+        if lower.contains("tìm xe") || lower.contains("xe ở đâu") || lower.contains("chỗ đỗ xe") {
+            return .findParkedCar
+        }
+        if lower.contains("đỗ xe") || lower.contains("ghim xe") || lower.contains("đậu xe") {
+            return .parkHere
         }
         if lower.contains("lưu điểm") || lower.contains("lưu vị trí") || lower.contains("đánh dấu") {
             let cleaned = trimmed

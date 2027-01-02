@@ -4,13 +4,13 @@ import CoreLocation
 /// Thông tin tác giả & phiên bản chính thức của ứng dụng.
 public enum AppAuthorInfo {
     public static let appName = "ViệtĐồ 3D"
-    public static let version = "5.3"
+    public static let version = "6.0"
     public static let authorName = "Phạm Ngọc Thanh"
     public static let organization = "Agribank"
     public static let fullCredit = "Phạm Ngọc Thanh — Agribank"
 }
 
-/// Lưu trữ Nhà, Cơ quan, Điểm hay đến (Yêu thích) và Lịch sử 10 địa điểm gần nhất ngay trên Apple Watch & iPhone.
+/// Lưu trữ Nhà, Cơ quan, Điểm hay đến (Yêu thích), Vị trí Đỗ xe 🅿️ và Lịch sử 10 địa điểm gần nhất ngay trên Apple Watch & iPhone.
 @MainActor
 public final class SavedPlacesStore: ObservableObject {
     public static let shared = SavedPlacesStore()
@@ -21,17 +21,22 @@ public final class SavedPlacesStore: ObservableObject {
     @Published public var workPlace: VietnamPlace? {
         didSet { savePlace(workPlace, key: workKey) }
     }
+    @Published public var parkedLocation: VietnamPlace? {
+        didSet { savePlace(parkedLocation, key: parkedKey) }
+    }
     @Published public var favoritePlaces: [VietnamPlace] = []
     @Published public var recentPlaces: [VietnamPlace] = []
 
     private let homeKey = "vnmap_saved_home_v2"
     private let workKey = "vnmap_saved_work_v2"
+    private let parkedKey = "vnmap_parked_car_v6"
     private let favoritesKey = "vnmap_favorite_places_v3"
     private let recentsKey = "vnmap_recent_places_v2"
 
     private init() {
         homePlace = loadPlace(key: homeKey)
         workPlace = loadPlace(key: workKey)
+        parkedLocation = loadPlace(key: parkedKey)
         if let data = UserDefaults.standard.data(forKey: favoritesKey),
            let list = try? JSONDecoder().decode([VietnamPlace].self, from: data) {
             favoritePlaces = list
@@ -40,6 +45,33 @@ public final class SavedPlacesStore: ObservableObject {
            let list = try? JSONDecoder().decode([VietnamPlace].self, from: data) {
             recentPlaces = list
         }
+    }
+
+    public func saveParkedLocation(coordinate: CLLocationCoordinate2D, note: String = "") -> VietnamPlace {
+        let timeText = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .short)
+        let title = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Xe đỗ lúc \(timeText)"
+            : note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let place = VietnamPlace(
+            id: "saved-parked",
+            name: title,
+            category: "Đỗ xe",
+            address: String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude),
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude
+        )
+        parkedLocation = place
+        return place
+    }
+
+    public func clearParkedLocation() {
+        parkedLocation = nil
+    }
+
+    public func applySyncedFavorites(_ incoming: [VietnamPlace]) {
+        guard !incoming.isEmpty else { return }
+        favoritePlaces = Array(incoming.prefix(20))
+        persistFavorites()
     }
 
     public func addFavorite(_ place: VietnamPlace) {

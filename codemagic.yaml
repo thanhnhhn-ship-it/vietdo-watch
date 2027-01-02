@@ -11,7 +11,7 @@ workflows:
           brew install xcodegen
           xcodegen generate
 
-      - name: 2. Biên dịch Archive arm64 (iPhone + Embedded Apple Watch App)
+      - name: 2. Biên dịch Archive arm64 (iPhone + Embedded Apple Watch App + Widget)
         script: |
           set -o pipefail
           xcodebuild archive \
@@ -49,7 +49,7 @@ workflows:
           zip -r -y "$CM_BUILD_DIR/build/VietDoWatch-unsigned.ipa" Payload
           ls -lh "$CM_BUILD_DIR/build/VietDoWatch-unsigned.ipa"
 
-      - name: 4. (Tùy chọn) Tự động đăng lên GitHub Releases để cập nhật 1 chạm trên iPhone
+      - name: 4. (Tùy chọn) Tự động đăng lên GitHub Releases
         script: |
           if [ -z "${GH_RELEASE_TOKEN:-}" ]; then
             echo "Bỏ qua tự đăng GitHub Releases (chưa đặt biến GH_RELEASE_TOKEN trong Codemagic)."
@@ -63,7 +63,7 @@ workflows:
           RESPONSE=$(curl -sS -X POST "https://api.github.com/repos/${REPO}/releases" \
             -H "Authorization: Bearer ${GH_RELEASE_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
-            -d "{\"tag_name\":\"${TAG}\",\"name\":\"ViệtĐồ G-Nav ${TAG}\",\"body\":\"Bản build tự động từ Codemagic cho iPhone & Apple Watch (hỗ trợ cập nhật 1 chạm qua SideStore).\"}")
+            -d "{\"tag_name\":\"${TAG}\",\"name\":\"ViệtĐồ 3D ${TAG}\",\"body\":\"Bản build tự động từ Codemagic cho iPhone, Apple Watch 3D & Smart Stack Widget.\"}")
 
           UPLOAD_URL=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['upload_url'].split('{')[0])")
           curl -sS -X POST "${UPLOAD_URL}?name=VietDoWatch-unsigned.ipa" \
@@ -73,3 +73,39 @@ workflows:
           echo "Đã đăng ${TAG} lên GitHub Releases thành công!"
     artifacts:
       - build/VietDoWatch-unsigned.ipa
+
+  vietdo-appstore-release:
+    name: Phát hành App Store & TestFlight (Ký số tự động)
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: VietDoAppStoreAPI
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.vietdowatch.app
+      xcode: latest
+    scripts:
+      - name: 1. Sinh Xcode project bằng XcodeGen
+        script: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: 2. Áp dụng chứng chỉ ký số App Store Connect tự động
+        script: |
+          xcode-project use-profiles
+
+      - name: 3. Tăng Build Number tự động & Biên dịch IPA ký số App Store
+        script: |
+          agvtool new-version -all ${PROJECT_BUILD_NUMBER:-1}
+          xcode-project build-ipa \
+            --project "VietDoWatch.xcodeproj" \
+            --scheme "VNMapCompanion"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false

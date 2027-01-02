@@ -1245,6 +1245,104 @@ app.get('/api/vietnam-search', async (req, res) => {
   }
 });
 
+// Trang Chính sách Quyền riêng tư (/privacy) & Hỗ trợ (/support) chuẩn Apple App Store Review
+function renderLegalHtml(title, subtitle, bodyHtml) {
+  return `<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${title} — ViệtĐồ 3D</title>
+<style>
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#f7f2e8; color:#1c1917; line-height:1.65; }
+  .wrap { max-width:740px; margin:0 auto; padding:24px 18px 48px; }
+  .hero { background:linear-gradient(135deg,#7f1d1d,#b91c1c); color:#fffdf5; padding:22px 20px; border-radius:20px; border:1px solid rgba(244,196,48,.5); box-shadow:0 12px 28px rgba(127,29,29,.22); }
+  .hero h1 { margin:0; font-size:22px; }
+  .hero p { margin:6px 0 0; font-size:13.5px; color:#fde68a; }
+  .card { background:#fffdf9; border:1px solid rgba(161,112,34,.2); border-radius:18px; padding:18px 20px; margin-top:16px; box-shadow:0 4px 14px rgba(28,18,14,.06); }
+  h2 { margin:0 0 8px; font-size:16px; color:#991b1b; }
+  ul { margin:6px 0 0 18px; padding:0; }
+  li { margin:6px 0; font-size:14px; }
+  p { margin:8px 0; font-size:14px; }
+  .back { display:inline-block; margin-top:18px; padding:10px 16px; border-radius:999px; background:#b91c1c; color:#fffdf5; text-decoration:none; font-weight:700; font-size:13.5px; }
+  .foot { margin-top:20px; font-size:12px; color:#57534e; text-align:center; }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <h1>${title}</h1>
+      <p>${subtitle}</p>
+    </header>
+    ${bodyHtml}
+    <a class="back" href="/">← Quay lại Bản đồ ViệtĐồ 3D</a>
+    <div class="foot">ViệtĐồ 3D v6.0 • Bản quyền tác giả: Phạm Ngọc Thanh (Agribank) • Quần đảo Hoàng Sa &amp; Trường Sa (Việt Nam)</div>
+  </main>
+</body>
+</html>`;
+}
+
+app.get('/privacy', (_req, res) => {
+  res.set('Content-Type', 'text/html; charset=utf-8');
+  return res.status(200).send(
+    renderLegalHtml(
+      'Chính sách Quyền riêng tư (Privacy Policy)',
+      'ViệtĐồ 3D — Bản đồ 3D iPhone & Apple Watch • Cập nhật 2027',
+      `
+      <section class="card">
+        <h2>1. Dữ liệu vị trí (Location Data)</h2>
+        <p>ViệtĐồ 3D chỉ sử dụng tọa độ GPS chính xác từ iPhone và Apple Watch để hiển thị vị trí hiện tại trên bản đồ 3D, tính tuyến đường, cảnh báo giới hạn tốc độ P.127 và biển báo giao thông QCVN 41 theo thời gian thực.</p>
+        <p><strong>Không theo dõi &amp; Không bán dữ liệu:</strong> Vị trí của bạn không được gắn định danh cá nhân, không lưu lịch sử di chuyển trên máy chủ và không chia sẻ cho bên quảng cáo.</p>
+      </section>
+      <section class="card">
+        <h2>2. Micro &amp; Nhận diện Giọng nói (Microphone &amp; Speech)</h2>
+        <p>Quyền Micro chỉ được kích hoạt khi bạn chủ động chạm nút <strong>Ra lệnh Giọng nói</strong> để tìm địa chỉ, dẫn đường về Nhà/Cơ quan hoặc ghim vị trí đỗ xe. Ứng dụng không ghi âm nền.</p>
+      </section>
+      <section class="card">
+        <h2>3. Dữ liệu lưu cục bộ trên thiết bị</h2>
+        <ul>
+          <li>Nhà riêng, Cơ quan, Điểm hay đến ★, Vị trí Đỗ xe 🅿️, tên hiển thị và biển số xe đều được lưu trực tiếp trên iPhone/Apple Watch của bạn (UserDefaults / LocalStorage).</li>
+          <li>Bạn có thể xóa toàn bộ dữ liệu đã lưu bất cứ lúc nào trong mục <em>Cài đặt → Địa điểm Cá nhân &amp; Dữ liệu</em>.</li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>4. English Summary (App Store Review)</h2>
+        <p>ViệtĐồ 3D accesses precise location strictly for real-time map display, turn-by-turn navigation, and Vietnamese QCVN 41 speed/traffic sign alerts. Microphone access is used solely on explicit user tap for voice search commands. Personal saved places remain on-device and are never tracked, sold, or linked to user identity.</p>
+      </section>
+      `
+    )
+  );
+});
+
+app.get('/support', (_req, res) => {
+  res.set('Content-Type', 'text/html; charset=utf-8');
+  return res.status(200).send(
+    renderLegalHtml(
+      'Trung tâm Hỗ trợ ViệtĐồ 3D',
+      'Hướng dẫn sử dụng iPhone, Apple Watch 3D & Liên hệ tác giả',
+      `
+      <section class="card">
+        <h2>1. Tính năng chính trên iPhone &amp; Apple Watch</h2>
+        <ul>
+          <li><strong>Bản đồ 3D nổi khối &amp; Vệ tinh 2026:</strong> Tòa nhà 3D, địa hình đồi núi 3D, Fusion 30cm + Sentinel-2 L2A mới nhất.</li>
+          <li><strong>Cảnh báo tốc độ P.127 &amp; Biển báo QCVN 41:</strong> Tự cập nhật tốc độ theo đường và loại xe (Xe máy / Ô tô), cảnh báo camera, trường học, công trường, đường sắt.</li>
+          <li><strong>Apple Watch 3D Pro:</strong> Ra lệnh giọng nói tiếng Việt, lưu Điểm hay đến ★, Ghim vị trí Đỗ xe 🅿️, Chế độ Đi mưa chống bấm nhầm, Double Tap, Siri Shortcuts, Smart Stack Widget và màn hình Luôn sáng OLED.</li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>2. Cài đặt nhanh trên iPhone</h2>
+        <p>Mở <strong>https://vietdo-map.cloud.run</strong> bằng Safari → chạm <strong>Chia sẻ (↑)</strong> → <strong>Thêm vào Màn hình chính</strong> để dùng toàn màn hình và tự động nhận mọi bản nâng cấp mới nhất.</p>
+      </section>
+      <section class="card">
+        <h2>3. Liên hệ &amp; Bản quyền</h2>
+        <p>Tác giả: <strong>Phạm Ngọc Thanh (Agribank)</strong><br/>
+        Kho mã nguồn &amp; báo lỗi: <a href="https://github.com/thanhnhhn-ship-it/vietdo-watch/issues" target="_blank" rel="noreferrer">github.com/thanhnhhn-ship-it/vietdo-watch/issues</a></p>
+      </section>
+      `
+    )
+  );
+});
+
 const distDir = path.join(__dirname, 'dist');
 app.use(
   express.static(distDir, {

@@ -123,6 +123,22 @@ struct WatchVoiceCommandView: View {
                 VietnameseVoiceGuide.shared.speak("Đã lưu vị trí hiện tại làm cơ quan.")
             }
 
+        case .parkHere:
+            let saved = savedStore.saveParkedLocation(coordinate: userLocation)
+            UserDefaults.standard.set("🅿️ \(saved.name)", forKey: "vietdo_widget_parked_label")
+            WKInterfaceDevice.current().play(.success)
+            VietnameseVoiceGuide.shared.speak("Đã ghim vị trí đỗ xe hiện tại.")
+            onSavedFavorite(saved)
+
+        case .findParkedCar:
+            if let parked = savedStore.parkedLocation {
+                VietnameseVoiceGuide.shared.speak("Đang dẫn đường quay lại chỗ đỗ xe.")
+                onSelectPlace(parked)
+            } else {
+                statusText = "Chưa có vị trí đỗ xe nào được ghim."
+                VietnameseVoiceGuide.shared.speak("Bạn chưa ghim vị trí đỗ xe.")
+            }
+
         case .saveCurrentFavorite(let label):
             let saved = savedStore.saveCurrentAsFavorite(coordinate: userLocation, label: label)
             WKInterfaceDevice.current().play(.success)
@@ -166,7 +182,7 @@ struct WatchVoiceCommandView: View {
     }
 }
 
-/// Màn hình Điểm Hay Đến (Nhà riêng, Cơ quan, Danh sách Yêu thích ★ & Lưu nhanh 1 chạm) + Bật/tắt Luôn sáng.
+/// Màn hình Điểm Hay Đến (Nhà riêng, Cơ quan, Đỗ xe 🅿️, Yêu thích ★, Vị trí khẩn cấp & Luôn sáng).
 struct WatchSavedPlacesView: View {
     let userLocation: CLLocationCoordinate2D
     let onSelectPlace: (VietnamPlace) -> Void
@@ -241,6 +257,39 @@ struct WatchSavedPlacesView: View {
                 }
             }
 
+            Section("Đỗ xe 🅿️ & Tìm xe") {
+                Button {
+                    WKInterfaceDevice.current().play(.success)
+                    let saved = savedStore.saveParkedLocation(coordinate: userLocation)
+                    UserDefaults.standard.set("🅿️ \(saved.name)", forKey: "vietdo_widget_parked_label")
+                    onFeedback("Đã ghim 🅿️ vị trí đỗ xe")
+                } label: {
+                    Label("Ghim vị trí đỗ xe tại đây", systemImage: "parkingsign.circle.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(vnGold)
+                }
+
+                if let parked = savedStore.parkedLocation {
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        onSelectPlace(parked)
+                    } label: {
+                        HStack {
+                            Image(systemName: "figure.walk.circle.fill")
+                                .foregroundColor(.green)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Tìm xe: \(parked.name)")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .lineLimit(1)
+                                Text(formatDist(to: parked))
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+
             Section("Lưu vị trí hiện tại ★") {
                 TextField("Tên gợi nhớ (VD: Trường con)...", text: $newLabel)
                 Button {
@@ -283,6 +332,17 @@ struct WatchSavedPlacesView: View {
                             savedStore.removeFavorite(savedStore.favoritePlaces[idx])
                         }
                     }
+                }
+            }
+
+            Section("Vị trí Khẩn cấp (WGS-84)") {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(format: "%.5f°N, %.5f°E", userLocation.latitude, userLocation.longitude))
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(vnGold)
+                    Text("Đọc nhanh tọa độ này cho cứu hộ / người thân khi cần hỗ trợ.")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(.secondary)
                 }
             }
 

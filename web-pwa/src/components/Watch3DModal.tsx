@@ -16,6 +16,9 @@ import {
   Trash2,
   CornerUpRight,
   Fuel,
+  CloudRain,
+  ShieldAlert,
+  CarFront,
 } from 'lucide-react';
 import { Viet3DMapCanvas } from './Viet3DMapCanvas';
 import {
@@ -53,12 +56,14 @@ interface Watch3DModalProps {
   nearbySigns: NearbySignDisplay[];
   homePlace: PlaceItem | null;
   workPlace: PlaceItem | null;
+  parkedPlace: PlaceItem | null;
   favoritePlaces: PlaceItem[];
   selectedPlace: PlaceItem | null;
   activeRoute: ComputedRoute | null;
   onNavigateToPlace: (place: PlaceItem) => Promise<void>;
   onSaveHome: () => void;
   onSaveWork: () => void;
+  onSaveParkedPlace: () => PlaceItem;
   onSaveFavorite: (label?: string) => PlaceItem;
   onRemoveFavorite: (id: string) => void;
   onClose: () => void;
@@ -90,12 +95,14 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   nearbySigns,
   homePlace,
   workPlace,
+  parkedPlace,
   favoritePlaces,
   selectedPlace,
   activeRoute,
   onNavigateToPlace,
   onSaveHome,
   onSaveWork,
+  onSaveParkedPlace,
   onSaveFavorite,
   onRemoveFavorite,
   onClose,
@@ -107,9 +114,10 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   const [watch3D, setWatch3D] = useState<boolean>(true);
   const [watchTick, setWatchTick] = useState<number>(0);
 
-  // Chế độ luôn chạy & luôn sáng màn hình (Wake Lock + chế độ xem Always-On OLED)
+  // Chế độ luôn chạy, luôn sáng màn hình & Khóa cảm ứng đi mưa (v6.0)
   const [alwaysAwake, setAlwaysAwake] = useState<boolean>(true);
   const [aodPreview, setAodPreview] = useState<boolean>(false);
+  const [rainGuard, setRainGuard] = useState<boolean>(false);
   const [clockText, setClockText] = useState<string>(() =>
     new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
   );
@@ -118,7 +126,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   // Trạng thái ra lệnh giọng nói tiếng Việt
   const [isListening, setIsListening] = useState<boolean>(false);
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
-  const [voiceStatus, setVoiceStatus] = useState<string>('Chạm micro và nói: "Về nhà", "Tìm cây xăng", "Đi đến Hồ Hoàn Kiếm"...');
+  const [voiceStatus, setVoiceStatus] = useState<string>('Chạm micro và nói: "Về nhà", "Ghim đỗ xe", "Tìm cây xăng"...');
   const [isProcessingVoice, setIsProcessingVoice] = useState<boolean>(false);
   const [favInput, setFavInput] = useState<string>('');
   const [watchNotice, setWatchNotice] = useState<string | null>(null);
@@ -175,6 +183,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
     travelMode === 'motorbike'
       ? (roadIntel?.motorbikeLimitKmh ?? 50)
       : (roadIntel?.carLimitKmh ?? 50);
+  const isOverspeed = speedKmh > effectiveLimit + 3;
   const nearest = nearbySigns[0];
   const primaryStep = activeRoute?.steps?.[0];
   const stepDistMeters = primaryStep
@@ -183,6 +192,15 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   const turnProgressPct = activeRoute
     ? Math.max(12, Math.min(100, Math.round((1 - Math.min(stepDistMeters, 300) / 300) * 100)))
     : 0;
+  // Mũi tên đổi màu theo độ gấp khoảng cách rẽ (>250m xanh, 80-250m vàng, <80m đỏ)
+  const urgencyColor = activeRoute
+    ? stepDistMeters < 80
+      ? '#f87171'
+      : stepDistMeters <= 250
+        ? '#fde047'
+        : '#4ade80'
+    : '#4ade80';
+  const emergencyPos = userLocation ?? center;
 
   const flashWatchNotice = (msg: string) => {
     setWatchNotice(msg);
@@ -203,6 +221,29 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
     if (!trimmed) return;
     setVoiceTranscript(trimmed);
     const lower = trimmed.toLowerCase();
+
+    if (lower.includes('tìm xe') || lower.includes('xe ở đâu') || lower.includes('về chỗ đỗ')) {
+      if (parkedPlace) {
+        setVoiceStatus(`Đang dẫn đường tới vị trí đỗ xe...`);
+        speakGuidance('Đang dẫn đường về vị trí đỗ xe của bạn.', settings, true);
+        await onNavigateToPlace(parkedPlace);
+        nudgeCamera({ lat: parkedPlace.lat, lng: parkedPlace.lng }, 16.5, 0);
+        setActiveTab('map');
+        flashWatchNotice('Đang dẫn đường Tìm xe 🅿️');
+      } else {
+        setVoiceStatus('Chưa có ghim đỗ xe. Hãy nói "Ghim đỗ xe" trước.');
+        flashWatchNotice('Chưa có vị trí đỗ xe');
+      }
+      return;
+    }
+
+    if (lower.includes('đỗ xe') || lower.includes('ghim xe') || lower.includes('đậu xe')) {
+      const saved = onSaveParkedPlace();
+      setVoiceStatus(`Đã ghim 🅿️ "${saved.name}" theo GPS hiện tại.`);
+      speakGuidance('Đã ghim vị trí đỗ xe của bạn.', settings, true);
+      flashWatchNotice('Đã ghim 🅿️ Vị trí đỗ xe');
+      return;
+    }
 
     if (lower.includes('về nhà') || lower === 'nhà' || lower.includes('nhà riêng')) {
       if (homePlace) {
@@ -332,6 +373,14 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
     }
   }
 
+  function copyEmergencyCoords() {
+    const text = `${emergencyPos.lat.toFixed(5)}°N, ${emergencyPos.lng.toFixed(5)}°E`;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).catch(() => {});
+    }
+    flashWatchNotice(`Đã chép WGS-84: ${text}`);
+  }
+
   return (
     <div className="watch-modal-backdrop" role="dialog" aria-modal="true" aria-label="Giao diện Apple Watch 3D">
       <div className="watch-modal-shell">
@@ -339,8 +388,8 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           <div className="watch-modal-title-row">
             <DongSonCrestSvg size={24} />
             <div>
-              <h3>Apple Watch 3D • ViệtĐồ</h3>
-              <p>Giọng nói • Hay đến ★ • Luôn sáng nhìn-là-biết</p>
+              <h3>Apple Watch 3D • ViệtĐồ v6.0</h3>
+              <p>QCVN 41 động • Đỗ xe 🅿️ • Khóa mưa • Luôn sáng</p>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng xem Apple Watch 3D">
@@ -392,17 +441,17 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                         <span className="vn-live-pulse" />
                         <span>LUÔN SÁNG • OLED</span>
                       </div>
-                      <div className="watch-aod-arrow">
+                      <div className="watch-aod-arrow" style={{ color: urgencyColor }}>
                         {activeRoute ? <CornerUpRight size={44} /> : <Navigation size={40} />}
                       </div>
-                      <div className="watch-aod-dist">
+                      <div className="watch-aod-dist" style={{ color: isOverspeed ? '#f87171' : urgencyColor }}>
                         {activeRoute
                           ? formatDistance(stepDistMeters, settings.distanceUnit)
                           : `${Math.round(speedKmh)} km/h`}
                       </div>
                       {activeRoute && (
                         <div className="watch-aod-bar">
-                          <span style={{ width: `${turnProgressPct}%` }} />
+                          <span style={{ width: `${turnProgressPct}%`, background: urgencyColor }} />
                         </div>
                       )}
                       <div className="watch-aod-street">
@@ -451,11 +500,11 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                         />
                       </div>
 
-                      {/* Bảng chỉ hướng nhìn-là-biết (khi có lộ trình) HOẶC thanh trạng thái 3D gọn */}
+                      {/* Bảng chỉ hướng nhìn-là-biết đổi màu theo độ gấp khoảng cách rẽ */}
                       {activeRoute ? (
                         <div className="watch-glance-banner">
                           <div className="watch-glance-row">
-                            <div className="watch-glance-ico">
+                            <div className="watch-glance-ico" style={{ color: urgencyColor }}>
                               <CornerUpRight size={20} />
                             </div>
                             <div className="watch-glance-copy">
@@ -464,7 +513,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                             </div>
                           </div>
                           <div className="watch-glance-bar">
-                            <span style={{ width: `${turnProgressPct}%` }} />
+                            <span style={{ width: `${turnProgressPct}%`, background: urgencyColor }} />
                           </div>
                         </div>
                       ) : (
@@ -485,11 +534,20 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                         </div>
                       )}
 
+                      {/* Lớp khóa cảm ứng đi mưa chống giọt nước bấm nhầm */}
+                      {rainGuard && (
+                        <div className="watch-rain-overlay" aria-label="Đang bật khóa cảm ứng đi mưa">
+                          <span className="watch-rain-pill">
+                            <CloudRain size={11} /> Khóa mưa • Chống chạm nhầm
+                          </span>
+                        </div>
+                      )}
+
                       {watchNotice && <div className="watch-mini-toast">{watchNotice}</div>}
 
-                      {/* Cụm Tốc độ P.127 + Biển báo QCVN 41 + GPS */}
+                      {/* Cụm Tốc độ P.127 động + Biển báo QCVN 41 + GPS */}
                       <div className="watch-hud-bottom">
-                        <div className="watch-speed-pill">
+                        <div className={`watch-speed-pill ${isOverspeed ? 'overspeed' : ''}`}>
                           <VietTrafficSignSvg kind="speed_sign" speedLimit={effectiveLimit} size={26} />
                           <div className="watch-speed-val">
                             <strong>{Math.round(speedKmh)}</strong>
@@ -557,6 +615,12 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                     <button type="button" onClick={() => void executeVietnameseVoiceCommand('Đến cơ quan')}>
                       <Building2 size={11} /> Cơ quan
                     </button>
+                    <button type="button" onClick={() => void executeVietnameseVoiceCommand('Ghim đỗ xe')}>
+                      <CarFront size={11} /> Ghim xe 🅿️
+                    </button>
+                    <button type="button" onClick={() => void executeVietnameseVoiceCommand('Tìm xe')}>
+                      <Navigation size={11} /> Tìm xe
+                    </button>
                     <button type="button" onClick={() => void executeVietnameseVoiceCommand('Tìm cây xăng')}>
                       <Fuel size={11} /> Cây xăng
                     </button>
@@ -567,11 +631,11 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 3: ĐIỂM HAY ĐẾN ★ (NHÀ, CƠ QUAN, LƯU 1 CHẠM) */}
+              {/* TAB 3: ĐIỂM HAY ĐẾN ★ • ĐỖ XE 🅿️ • KHẨN CẤP WGS-84 */}
               {activeTab === 'favorites' && (
                 <div className="watch-panel-screen watch-fav-screen">
                   <div className="watch-panel-head">
-                    <span>★ Điểm hay đến</span>
+                    <span>★ Hay đến & 🅿️ Đỗ xe</span>
                     <span className="watch-clock">{clockText}</span>
                   </div>
 
@@ -612,6 +676,47 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                     </button>
                   </div>
 
+                  {/* Hàng Ghim vị trí đỗ xe / Tìm lại xe 1 chạm */}
+                  <div className="watch-park-row">
+                    {parkedPlace ? (
+                      <>
+                        <button
+                          type="button"
+                          className="watch-park-btn find"
+                          onClick={() => {
+                            void onNavigateToPlace(parkedPlace);
+                            nudgeCamera({ lat: parkedPlace.lat, lng: parkedPlace.lng }, 16.5, 0);
+                            setActiveTab('map');
+                            flashWatchNotice('Dẫn đường Tìm xe 🅿️');
+                          }}
+                        >
+                          <CarFront size={12} /> Tìm xe 🅿️
+                        </button>
+                        <button
+                          type="button"
+                          className="watch-park-btn repin"
+                          onClick={() => {
+                            onSaveParkedPlace();
+                            flashWatchNotice('Đã cập nhật chỗ đỗ xe');
+                          }}
+                        >
+                          Ghim lại
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="watch-park-btn pin"
+                        onClick={() => {
+                          onSaveParkedPlace();
+                          flashWatchNotice('Đã ghim 🅿️ Vị trí đỗ xe');
+                        }}
+                      >
+                        <CarFront size={12} /> Ghim vị trí đỗ xe 🅿️
+                      </button>
+                    )}
+                  </div>
+
                   <form
                     className="watch-add-fav-row"
                     onSubmit={(e) => {
@@ -636,7 +741,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                   <div className="watch-fav-list">
                     {favoritePlaces.length === 0 ? (
                       <div className="watch-fav-empty">
-                        Nhập tên hoặc bấm <strong>+</strong> để lưu vị trí đang xem làm Điểm hay đến ★.
+                        Nhập tên hoặc bấm <strong>+</strong> để lưu vị trí làm Điểm hay đến ★.
                       </div>
                     ) : (
                       favoritePlaces.map((place) => (
@@ -666,6 +771,19 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                       ))
                     )}
                   </div>
+
+                  {/* Tọa độ cứu hộ khẩn cấp chuẩn WGS-84 */}
+                  <button
+                    type="button"
+                    className="watch-sos-box"
+                    onClick={copyEmergencyCoords}
+                    title="Chạm để sao chép tọa độ cứu hộ WGS-84"
+                  >
+                    <ShieldAlert size={11} />
+                    <span>
+                      SOS: {emergencyPos.lat.toFixed(4)}°N, {emergencyPos.lng.toFixed(4)}°E
+                    </span>
+                  </button>
                 </div>
               )}
             </div>
@@ -703,14 +821,25 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           </div>
         </div>
 
-        {/* Thanh điều khiển Luôn sáng (Wake Lock), AOD OLED & Chuyển 3D/2D */}
-        <div className="watch-modal-footer">
+        {/* Thanh điều khiển Luôn sáng (Wake Lock), Khóa mưa & Always-On OLED */}
+        <div className="watch-modal-footer watch-modal-footer-3">
           <button
             type="button"
             className={`btn-secondary watch-awake-btn ${alwaysAwake ? 'active' : ''}`}
             onClick={() => setAlwaysAwake((v) => !v)}
           >
-            <Sun size={14} /> {alwaysAwake ? 'Luôn sáng: BẬT' : 'Luôn sáng: TẮT'}
+            <Sun size={13} /> {alwaysAwake ? 'Sáng: BẬT' : 'Sáng: TẮT'}
+          </button>
+          <button
+            type="button"
+            className={`btn-secondary watch-rain-btn ${rainGuard ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('map');
+              setAodPreview(false);
+              setRainGuard((v) => !v);
+            }}
+          >
+            <CloudRain size={13} /> {rainGuard ? 'Mở khóa' : 'Khóa mưa'}
           </button>
           <button
             type="button"
@@ -720,7 +849,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
               setAodPreview((v) => !v);
             }}
           >
-            {aodPreview ? 'Về bản đồ 3D' : 'Xem Always-On'}
+            {aodPreview ? 'Bản đồ 3D' : 'Always-On'}
           </button>
         </div>
       </div>

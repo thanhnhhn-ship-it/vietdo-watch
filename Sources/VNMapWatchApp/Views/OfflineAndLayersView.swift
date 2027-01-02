@@ -110,11 +110,11 @@ struct OfflineAndLayersView: View {
                 }
             }
 
-            Section("Tác giả & Bản quyền") {
+            Section("Giới thiệu & Bản quyền") {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(AppAuthorInfo.appName) v\(AppAuthorInfo.version)")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.green)
+                        .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
                     Text("Tác giả: \(AppAuthorInfo.authorName)")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.white)
@@ -128,6 +128,6 @@ struct OfflineAndLayersView: View {
                 .padding(.vertical, 3)
             }
         }
-        .navigationTitle("ViệtĐồ G-Nav")
+        .navigationTitle("ViệtĐồ 3D")
     }
 }

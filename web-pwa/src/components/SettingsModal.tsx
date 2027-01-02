@@ -698,7 +698,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="settings-card">
             <h3>Giới thiệu &amp; Bản quyền</h3>
             <p className="hint-text">
-              <strong>ViệtĐồ 3D v5.0</strong> — Bản đồ 3D Sống động iPhone &amp; Apple Watch, Vệ tinh 2026 &amp; Cảnh báo QCVN 41.
+              <strong>ViệtĐồ 3D v6.0</strong> — Bản đồ 3D Sống động iPhone &amp; Apple Watch Pro, Vệ tinh 2026 &amp; Cảnh báo QCVN 41.
               <br />
               Bản quyền tác giả: <strong>Phạm Ngọc Thanh (Agribank)</strong>.
               <br />
@@ -706,6 +706,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <br />
               Nguồn dữ liệu 3D &amp; vệ tinh: OpenStreetMap, OpenFreeMap 3D (2026), ESA Copernicus Sentinel-2 (2026), Esri World Imagery, AWS Terrain DEM, OpenTopoMap, Open-Meteo.
             </p>
+            <div className="btn-row">
+              <a className="btn-secondary" href="/privacy" target="_blank" rel="noreferrer">
+                Chính sách Quyền riêng tư
+              </a>
+              <a className="btn-secondary" href="/support" target="_blank" rel="noreferrer">
+                Hỗ trợ &amp; Hướng dẫn
+              </a>
+            </div>
           </section>
         </div>
       </div>

@@ -15,8 +15,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "2.1.0"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "6.0.0"
+    CURRENT_PROJECT_VERSION: "6"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -33,21 +33,24 @@ targets:
     info:
       path: Configs/iOS-Info.plist
       properties:
-        CFBundleDisplayName: ViệtĐồ Watch
+        CFBundleDisplayName: ViệtĐồ 3D
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         GOOGLE_MAPS_API_KEY: $(GOOGLE_MAPS_API_KEY)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.vietdowatch.app.deeplink
+            CFBundleURLSchemes:
+              - vietdo
         LSApplicationQueriesSchemes:
           - comgooglemaps
           - comgooglemaps-x-callback
-          - sidestore
-          - altstore
-          - trollstore
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSLocationWhenInUseUsageDescription: "ViệtĐồ cần vị trí của bạn để hiển thị bản đồ Việt Nam và dẫn đường chính xác."
-        NSLocationAlwaysAndWhenInUseUsageDescription: "ViệtĐồ cần truy cập vị trí nền để tiếp tục dẫn đường ngay cả khi tắt màn hình."
+        NSLocationWhenInUseUsageDescription: "ViệtĐồ 3D cần vị trí của bạn để hiển thị bản đồ Việt Nam, giới hạn tốc độ P.127 và dẫn đường chính xác."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "ViệtĐồ 3D cần truy cập vị trí nền để tiếp tục dẫn đường giọng nói ngay cả khi tắt màn hình."
+        NSMicrophoneUsageDescription: "ViệtĐồ 3D cần quyền micro để bạn ra lệnh tìm đường và lưu điểm hay đến bằng giọng nói tiếng Việt."
+        NSSpeechRecognitionUsageDescription: "ViệtĐồ 3D nhận diện lệnh giọng nói tiếng Việt giúp bạn điều khiển dẫn đường rảnh tay an toàn."
         UIBackgroundModes:
           - location
           - audio
@@ -76,19 +79,22 @@ targets:
     info:
       path: Configs/watchOS-Info.plist
       properties:
-        CFBundleDisplayName: ViệtĐồ
+        CFBundleDisplayName: ViệtĐồ 3D
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.vietdowatch.app
         WKRunsIndependentlyOfCompanionApp: true
-        NSLocationWhenInUseUsageDescription: "ViệtĐồ cần GPS trên Apple Watch để định vị và dẫn đường bản đồ Việt Nam."
-        NSLocationAlwaysAndWhenInUseUsageDescription: "ViệtĐồ cần GPS chạy nền để rung báo rẽ và đọc chỉ đường khi bạn hạ cổ tay lái xe."
+        CFBundleURLTypes:
+          - CFBundleURLName: com.vietdowatch.watch.deeplink
+            CFBundleURLSchemes:
+              - vietdo
+        NSLocationWhenInUseUsageDescription: "ViệtĐồ 3D cần GPS trên Apple Watch để định vị 3D, cảnh báo tốc độ P.127 và dẫn đường Việt Nam."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "ViệtĐồ 3D cần GPS chạy nền để rung báo rẽ, cảnh báo tốc độ và đọc chỉ đường khi bạn hạ cổ tay lái xe."
+        NSMicrophoneUsageDescription: "ViệtĐồ 3D cần micro trên Apple Watch để ra lệnh giọng nói tiếng Việt."
         UIBackgroundModes:
           - location
           - audio
-        WKBackgroundModes:
-          - workout-processing
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
@@ -98,12 +104,36 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         OTHER_LDFLAGS:
           - "-lsqlite3"
+    dependencies:
+      - target: VNMapWatchWidget
+        embed: true
+
+  VNMapWatchWidget:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Sources/VNMapWatchWidget
+    info:
+      path: Configs/watchOS-Widget-Info.plist
+      properties:
+        CFBundleDisplayName: ViệtĐồ 3D Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vietdowatch.app.watchkitapp.widget
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
 
 schemes:
   VNMapWatchApp:
     build:
       targets:
         VNMapWatchApp: all
+        VNMapWatchWidget: all
         VNMapCompanion: all
     run:
       config: Debug
@@ -112,5 +142,6 @@ schemes:
       targets:
         VNMapCompanion: all
         VNMapWatchApp: all
+        VNMapWatchWidget: all
     run:
       config: Debug

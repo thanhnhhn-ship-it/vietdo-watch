@@ -11,7 +11,9 @@ struct ActiveNavigationView: View {
     @State private var currentRoute: ComputedRoute
     @ObservedObject var tileProvider: VietnamTileProvider
     @ObservedObject var locationManager: WatchLocationManager
+    @ObservedObject private var roadIntelService = WatchRoadIntelService.shared
     let theme: MapTheme
+    var isLowBatteryMode: Bool = false
     let onStop: () -> Void
 
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
@@ -22,6 +24,7 @@ struct ActiveNavigationView: View {
     @State private var mapCenter: CLLocationCoordinate2D
     @State private var isMuted: Bool = false
     @State private var isRerouting: Bool = false
+    @State private var rainGuardEnabled: Bool = false
     @State private var last300mStep: Int = -1
     @State private var last120mStep: Int = -1
     @State private var last35mStep: Int = -1
@@ -32,14 +35,32 @@ struct ActiveNavigationView: View {
         tileProvider: VietnamTileProvider,
         locationManager: WatchLocationManager,
         theme: MapTheme,
+        isLowBatteryMode: Bool = false,
         onStop: @escaping () -> Void
     ) {
         self._currentRoute = State(initialValue: route)
         self.tileProvider = tileProvider
         self.locationManager = locationManager
         self.theme = theme
+        self.isLowBatteryMode = isLowBatteryMode
         self.onStop = onStop
         self._mapCenter = State(initialValue: locationManager.currentCoordinate)
+    }
+
+    private var activeSpeedLimit: Int {
+        let limit = roadIntelService.effectiveSpeedLimit(for: currentRoute.mode)
+        return limit > 0 ? limit : 50
+    }
+
+    /// Đổi màu mũi tên theo khoảng cách tới ngã rẽ: >250m Xanh ngọc • 80–250m Vàng Đông Sơn • <80m Đỏ Son
+    private var maneuverUrgencyColor: Color {
+        if distanceToNextTurnMeters < 80 {
+            return Color(red: 0.96, green: 0.24, blue: 0.24)
+        } else if distanceToNextTurnMeters <= 250 {
+            return Color(red: 0.99, green: 0.85, blue: 0.22)
+        } else {
+            return Color(red: 0.22, green: 0.86, blue: 0.52)
+        }
     }
 
     private var activeStep: RouteStep {
@@ -79,11 +100,11 @@ struct ActiveNavigationView: View {
 
     var body: some View {
         Group {
-            if isLuminanceReduced {
+            if isLuminanceReduced || isLowBatteryMode {
                 alwaysOnOLEDView
             } else {
                 TabView(selection: $selectedPage) {
-                    // Trang 0 (mặc định): Bản đồ 3D trực tiếp + Bảng mũi tên rẽ lớn — nhìn 0,5 giây biết ngay đường sẽ đi!
+                    // Trang 0 (mặc định): Bản đồ 3D trực tiếp + Bảng mũi tên rẽ đổi màu theo cự ly
                     unifiedGlance3DPage
                         .tag(0)
 
@@ -100,6 +121,7 @@ struct ActiveNavigationView: View {
         .onAppear {
             locationManager.setNavigationBackgroundMode(true)
             WatchAlwaysOnSessionManager.shared.startIfNeeded()
+            roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate)
             announceCurrentStep()
         }
         .onDisappear {
@@ -108,6 +130,7 @@ struct ActiveNavigationView: View {
         }
         .onChange(of: locationManager.currentCoordinate.latitude) { _, _ in
             handleLocationTick()
+            roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate)
         }
     }
 
@@ -116,31 +139,31 @@ struct ActiveNavigationView: View {
         return 1.0 - (clamped / 300.0)
     }
 
-    // MARK: - Always-On Display (OLED luôn chạy & sáng liên tục khi hạ cổ tay — nhìn lướt biết ngay hướng rẽ!)
+    // MARK: - Always-On Display & Chế độ Siêu tiết kiệm pin (<15%): nhìn lướt biết ngay hướng rẽ!
     private var alwaysOnOLEDView: some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { _ in
             VStack(spacing: 6) {
                 HStack(spacing: 4) {
-                    Circle().fill(Color.green).frame(width: 6, height: 6)
-                    Text("DẪN ĐƯỜNG • LUÔN SÁNG")
-                        .font(.system(size: 9, weight: .heavy))
+                    Circle().fill(isLowBatteryMode ? Color.orange : Color.green).frame(width: 6, height: 6)
+                    Text(isLowBatteryMode ? "⚡ TIẾT KIỆM PIN • DẪN ĐƯỜNG" : "DẪN ĐƯỜNG • LUÔN SÁNG")
+                        .font(.system(size: 8.5, weight: .heavy))
                         .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
                 }
 
                 Image(systemName: activeStep.maneuver.symbolName)
                     .font(.system(size: 50, weight: .heavy))
-                    .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
+                    .foregroundColor(maneuverUrgencyColor)
 
                 Text(formatShortDistance(distanceToNextTurnMeters))
                     .font(.system(size: 30, weight: .heavy, design: .rounded))
-                    .foregroundColor(.green)
+                    .foregroundColor(maneuverUrgencyColor)
 
                 // Thanh tiến độ khoảng cách tới ngã rẽ
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.18))
                         Capsule()
-                            .fill(distanceToNextTurnMeters < 80 ? Color.red : Color.green)
+                            .fill(maneuverUrgencyColor)
                             .frame(width: max(8, g.size.width * turnProximityProgress))
                     }
                 }
@@ -154,14 +177,19 @@ struct ActiveNavigationView: View {
                     .multilineTextAlignment(.center)
 
                 HStack(spacing: 6) {
+                    Text("P.127: \(activeSpeedLimit)")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
+                    Text("•")
+                        .foregroundColor(.gray)
                     Text("\(Int(locationManager.speedKmh.rounded())) km/h")
-                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
                         .foregroundColor(.cyan)
                     Text("•")
                         .foregroundColor(.gray)
-                    Text("\(currentRoute.formattedDuration) • \(formatShortDistance(remainingTotalMeters))")
+                    Text(currentRoute.formattedDuration)
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.white.opacity(0.85))
                 }
             }
             .padding(.horizontal, 8)
@@ -171,7 +199,7 @@ struct ActiveNavigationView: View {
         }
     }
 
-    // MARK: - Trang 0 (Mặc định): Bảng chỉ hướng nổi + Bản đồ 3D trực tiếp (nhìn là biết ngay đường đi!)
+    // MARK: - Trang 0 (Mặc định): Bảng chỉ hướng đổi màu theo cự ly + Bản đồ 3D + Khóa chống bấm nhầm khi đi mưa
     private var unifiedGlance3DPage: some View {
         ZStack {
             WatchMapCanvasView(
@@ -183,21 +211,28 @@ struct ActiveNavigationView: View {
                 userHeading: locationManager.headingDegrees,
                 routePolyline: currentRoute.polyline,
                 destination: currentRoute.destination,
-                interactive: true,
+                interactive: !rainGuardEnabled,
                 is3DMode: true
             )
             .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Bảng mũi tên chỉ hướng tương phản cao phía trên
+                // Bảng mũi tên chỉ hướng tương phản cao phía trên (Double Tap = đọc lại chỉ dẫn)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 7) {
-                        Image(systemName: activeStep.maneuver.symbolName)
-                            .font(.system(size: 24, weight: .heavy))
-                            .foregroundColor(Color(red: 0.99, green: 0.88, blue: 0.28))
-                            .frame(width: 34, height: 34)
-                            .background(Color.black.opacity(0.28))
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                        Button {
+                            WKInterfaceDevice.current().play(.click)
+                            announceCurrentStep()
+                        } label: {
+                            Image(systemName: activeStep.maneuver.symbolName)
+                                .font(.system(size: 24, weight: .heavy))
+                                .foregroundColor(maneuverUrgencyColor)
+                                .frame(width: 34, height: 34)
+                                .background(Color.black.opacity(0.32))
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                        }
+                        .buttonStyle(.plain)
+                        .modifier(WatchDoubleTapModifier())
 
                         VStack(alignment: .leading, spacing: 0) {
                             Text(formatShortDistance(distanceToNextTurnMeters))
@@ -210,26 +245,33 @@ struct ActiveNavigationView: View {
                         }
                         Spacer(minLength: 0)
 
-                        Button {
-                            WKInterfaceDevice.current().play(.failure)
-                            stopAndExit()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 11, weight: .heavy))
-                                .foregroundColor(.white)
-                                .frame(width: 26, height: 26)
-                                .background(Color.black.opacity(0.38))
-                                .clipShape(Circle())
-                        }
-                        .buttonStyle(.plain)
+                        // Chế độ đi mưa: nhấn giữ 0.9s mới thoát để tránh nước mưa/găng tay bấm nhầm
+                        Image(systemName: rainGuardEnabled ? "lock.fill" : "xmark")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.black.opacity(0.4))
+                            .clipShape(Circle())
+                            .onTapGesture {
+                                if !rainGuardEnabled {
+                                    WKInterfaceDevice.current().play(.failure)
+                                    stopAndExit()
+                                } else {
+                                    WKInterfaceDevice.current().play(.retry)
+                                }
+                            }
+                            .onLongPressGesture(minimumDuration: 0.9) {
+                                WKInterfaceDevice.current().play(.failure)
+                                stopAndExit()
+                            }
                     }
 
-                    // Thanh tiến độ khoảng cách tới ngã rẽ
+                    // Thanh tiến độ khoảng cách tới ngã rẽ đổi màu theo cự ly
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.white.opacity(0.25))
                             Capsule()
-                                .fill(Color(red: 0.99, green: 0.88, blue: 0.28))
+                                .fill(maneuverUrgencyColor)
                                 .frame(width: max(8, g.size.width * turnProximityProgress))
                         }
                     }
@@ -239,37 +281,50 @@ struct ActiveNavigationView: View {
                 .padding(.vertical, 6)
                 .background(
                     LinearGradient(
-                        colors: [Color(red: 0.56, green: 0.08, blue: 0.08), Color(red: 0.78, green: 0.12, blue: 0.12)],
+                        colors: [Color(red: 0.52, green: 0.08, blue: 0.08), Color(red: 0.76, green: 0.12, blue: 0.12)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color(red: 0.96, green: 0.77, blue: 0.19).opacity(0.65), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 13).stroke(maneuverUrgencyColor.opacity(0.8), lineWidth: 1.1))
                 .cornerRadius(13)
                 .padding(.horizontal, 4)
                 .padding(.top, 2)
 
                 Spacer()
 
-                // Dải tốc độ P.127 + ETA + Loa ở mép dưới
-                HStack(spacing: 5) {
+                // Dải tốc độ P.127 động + ETA + Nút Chống mưa + Loa ở mép dưới
+                HStack(spacing: 4) {
                     ZStack {
                         Circle().fill(Color.white).frame(width: 22, height: 22)
                         Circle().stroke(Color.red, lineWidth: 2.5).frame(width: 22, height: 22)
-                        Text("50")
-                            .font(.system(size: 9, weight: .heavy))
+                        Text("\(activeSpeedLimit)")
+                            .font(.system(size: activeSpeedLimit >= 100 ? 7.5 : 9, weight: .heavy))
                             .foregroundColor(.black)
                     }
 
                     Text("\(Int(locationManager.speedKmh.rounded()))")
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .font(.system(size: 12.5, weight: .heavy, design: .rounded))
                         .foregroundColor(.white)
 
                     Text("• \(currentRoute.formattedDuration)")
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
 
                     Spacer()
+
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        rainGuardEnabled.toggle()
+                    } label: {
+                        Image(systemName: rainGuardEnabled ? "drop.fill" : "drop")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(rainGuardEnabled ? .cyan : .white.opacity(0.8))
+                            .frame(width: 24, height: 24)
+                            .background(Color.black.opacity(0.7))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
 
                     Button {
                         WKInterfaceDevice.current().play(.click)
@@ -277,20 +332,20 @@ struct ActiveNavigationView: View {
                         VietnameseVoiceGuide.shared.isMuted = isMuted
                     } label: {
                         Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 10.5, weight: .bold))
                             .foregroundColor(.white)
-                            .frame(width: 26, height: 26)
+                            .frame(width: 24, height: 24)
                             .background(Color.black.opacity(0.7))
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 7)
                 .padding(.vertical, 4)
-                .background(Color.black.opacity(0.84))
+                .background(Color.black.opacity(0.86))
                 .overlay(Capsule().stroke(Color(red: 0.96, green: 0.77, blue: 0.19).opacity(0.45), lineWidth: 0.8))
                 .clipShape(Capsule())
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 5)
                 .padding(.bottom, 5)
             }
             .zIndex(100)

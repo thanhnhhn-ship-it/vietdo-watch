@@ -58,6 +58,7 @@ import {
 const SETTINGS_STORAGE_KEY = 'vietdo_gnav_settings_v21';
 const HOME_STORAGE_KEY = 'vietdo_gnav_home_v21';
 const WORK_STORAGE_KEY = 'vietdo_gnav_work_v21';
+const PARKED_STORAGE_KEY = 'vietdo_gnav_parked_v60';
 const FAVORITES_STORAGE_KEY = 'vietdo_gnav_favorites_v53';
 const RECENTS_STORAGE_KEY = 'vietdo_gnav_recents_v21';
 
@@ -100,6 +101,7 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadJSON(SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS));
   const [homePlace, setHomePlace] = useState<PlaceItem | null>(() => loadNullable(HOME_STORAGE_KEY));
   const [workPlace, setWorkPlace] = useState<PlaceItem | null>(() => loadNullable(WORK_STORAGE_KEY));
+  const [parkedPlace, setParkedPlace] = useState<PlaceItem | null>(() => loadNullable(PARKED_STORAGE_KEY));
   const [favoritePlaces, setFavoritePlaces] = useState<PlaceItem[]>(
     () => loadNullable<PlaceItem[]>(FAVORITES_STORAGE_KEY) ?? []
   );
@@ -272,6 +274,11 @@ export function App() {
     if (workPlace) localStorage.setItem(WORK_STORAGE_KEY, JSON.stringify(workPlace));
     else localStorage.removeItem(WORK_STORAGE_KEY);
   }, [workPlace]);
+
+  useEffect(() => {
+    if (parkedPlace) localStorage.setItem(PARKED_STORAGE_KEY, JSON.stringify(parkedPlace));
+    else localStorage.removeItem(PARKED_STORAGE_KEY);
+  }, [parkedPlace]);
 
   useEffect(() => {
     localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favoritePlaces));
@@ -1597,6 +1604,7 @@ export function App() {
           nearbySigns={nearbySigns}
           homePlace={homePlace}
           workPlace={workPlace}
+          parkedPlace={parkedPlace}
           favoritePlaces={favoritePlaces}
           selectedPlace={selectedPlace}
           activeRoute={activeRoute}
@@ -1626,6 +1634,20 @@ export function App() {
               lng: p.lng,
             });
             showToast('Đã lưu Cơ quan');
+          }}
+          onSaveParkedPlace={() => {
+            const p = userLocation ?? center;
+            const item: PlaceItem = {
+              id: 'saved-parked-car',
+              name: 'Vị trí đỗ xe 🅿️',
+              category: 'Đỗ xe',
+              address: liveSync?.currentAddress || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`,
+              lat: p.lat,
+              lng: p.lng,
+            };
+            setParkedPlace(item);
+            showToast('Đã ghim 🅿️ Vị trí đỗ xe');
+            return item;
           }}
           onSaveFavorite={(label) => {
             const p = userLocation ?? center;

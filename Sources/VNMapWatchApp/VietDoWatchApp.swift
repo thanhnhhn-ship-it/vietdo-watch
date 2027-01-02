@@ -11,6 +11,17 @@ struct VietDoWatchApp: App {
     }
 }
 
+/// Hỗ trợ cử chỉ Double Tap (Chạm hai ngón tay) trên Apple Watch Series 9/10 & Ultra 2+ (watchOS 11+).
+struct WatchDoubleTapModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(watchOS 11.0, *) {
+            content.handGestureShortcut(.primaryAction)
+        } else {
+            content
+        }
+    }
+}
+
 struct WatchRootView: View {
     @StateObject private var tileProvider = VietnamTileProvider()
     @StateObject private var locationManager = WatchLocationManager()
@@ -18,12 +29,15 @@ struct WatchRootView: View {
     @ObservedObject private var savedStore = SavedPlacesStore.shared
     @ObservedObject private var settingsStore = AppSettingsStore.shared
     @ObservedObject private var alwaysOn = WatchAlwaysOnSessionManager.shared
+    @ObservedObject private var roadIntelService = WatchRoadIntelService.shared
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     @State private var mapCenter: CLLocationCoordinate2D = WebMercator.defaultCenter
     @State private var zoomLevel: Double = 15.6
     @State private var theme: MapTheme = .vectorNative
     @State private var is3DMode: Bool = true
+    @State private var isLowBatteryMode: Bool = false
+    @State private var lastOverspeedAlertTime: Date = .distantPast
 
     @State private var showVoice = false
     @State private var showFavorites = false
@@ -36,6 +50,15 @@ struct WatchRootView: View {
     private let vnCrimson = Color(red: 0.74, green: 0.11, blue: 0.11)
     private let vnGold = Color(red: 0.96, green: 0.77, blue: 0.19)
 
+    private var activeSpeedLimit: Int {
+        let limit = roadIntelService.effectiveSpeedLimit(for: settingsStore.settings.defaultTravelMode)
+        return limit > 0 ? limit : 50
+    }
+
+    private var isOverspeed: Bool {
+        Int(locationManager.speedKmh.rounded()) > activeSpeedLimit + 3
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -45,6 +68,7 @@ struct WatchRootView: View {
                         tileProvider: tileProvider,
                         locationManager: locationManager,
                         theme: theme,
+                        isLowBatteryMode: isLowBatteryMode,
                         onStop: {
                             activeRoute = nil
                         }
@@ -62,14 +86,14 @@ struct WatchRootView: View {
                         userHeading: locationManager.headingDegrees,
                         destination: selectedPlace,
                         interactive: true,
-                        is3DMode: is3DMode
+                        is3DMode: is3DMode && !isLowBatteryMode
                     )
                     .ignoresSafeArea()
 
-                    // Lớp điều khiển Apple Watch 3D Bản sắc Việt: Ra lệnh giọng nói • Điểm hay đến ★ • 3D/2D • Luôn sáng • Tốc độ P.127
+                    // Lớp điều khiển Apple Watch 3D Pro: Giọng nói (Double Tap) • 3D/2D • Hay đến ★ • Tốc độ P.127 động • QCVN 41
                     VStack(spacing: 0) {
                         HStack(spacing: 4) {
-                            // 1 chạm: Ra lệnh giọng nói tiếng Việt
+                            // 1 chạm (hoặc Double Tap 2 ngón tay): Ra lệnh giọng nói tiếng Việt
                             Button {
                                 WKInterfaceDevice.current().play(.start)
                                 showVoice = true
@@ -84,20 +108,21 @@ struct WatchRootView: View {
                                     .shadow(color: vnCrimson.opacity(0.55), radius: 4)
                             }
                             .buttonStyle(.plain)
+                            .modifier(WatchDoubleTapModifier())
 
                             Spacer()
 
-                            // Nút chuyển 3D/2D + Chấm xanh Luôn sáng
+                            // Nút chuyển 3D/2D + Chấm xanh Luôn sáng / Tiết kiệm pin
                             Button {
                                 WKInterfaceDevice.current().play(.directionUp)
                                 is3DMode.toggle()
                             } label: {
                                 HStack(spacing: 3) {
                                     Circle()
-                                        .fill(alwaysOn.keepAwakeEnabled ? Color.green : Color.gray)
+                                        .fill(isLowBatteryMode ? Color.orange : (alwaysOn.keepAwakeEnabled ? Color.green : Color.gray))
                                         .frame(width: 5, height: 5)
-                                    Text(is3DMode ? "3D" : "2D")
-                                        .font(.system(size: 11.5, weight: .heavy, design: .rounded))
+                                    Text(isLowBatteryMode ? "PIN" : (is3DMode ? "3D" : "2D"))
+                                        .font(.system(size: 11, weight: .heavy, design: .rounded))
                                         .foregroundColor(is3DMode ? vnGold : .white)
                                 }
                                 .padding(.horizontal, 8)
@@ -110,7 +135,7 @@ struct WatchRootView: View {
 
                             Spacer()
 
-                            // 1 chạm: Điểm hay đến (Nhà / Cơ quan / Yêu thích + Lưu nhanh)
+                            // 1 chạm: Điểm hay đến ★ + Đỗ xe 🅿️ + SOS
                             Button {
                                 WKInterfaceDevice.current().play(.click)
                                 showFavorites = true
@@ -128,6 +153,7 @@ struct WatchRootView: View {
                         .padding(.horizontal, 6)
                         .padding(.top, 2)
 
+                        // Thẻ cảnh báo biển báo QCVN 41 động gần nhất (Camera, Trường học, Công trường...)
                         if let toast = watchToast {
                             Text(toast)
                                 .font(.system(size: 10, weight: .bold))
@@ -135,19 +161,38 @@ struct WatchRootView: View {
                                 .lineLimit(1)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(Color.black.opacity(0.88))
+                                .background(Color.black.opacity(0.9))
                                 .overlay(Capsule().stroke(vnGold.opacity(0.5), lineWidth: 0.8))
                                 .clipShape(Capsule())
                                 .padding(.top, 4)
                                 .transition(.opacity)
+                        } else if let nearest = roadIntelService.nearestAlert(from: locationManager.hasGPSFix ? locationManager.currentCoordinate : mapCenter) {
+                            HStack(spacing: 4) {
+                                Text(nearest.alert.signCode)
+                                    .font(.system(size: 9, weight: .heavy))
+                                    .foregroundColor(.black)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(vnGold)
+                                    .cornerRadius(4)
+                                Text("\(Int(nearest.distance))m • \(nearest.alert.title)")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.black.opacity(0.84))
+                            .overlay(Capsule().stroke(vnGold.opacity(0.45), lineWidth: 0.8))
+                            .clipShape(Capsule())
+                            .padding(.top, 4)
                         }
 
                         Spacer()
 
                         HStack(alignment: .bottom, spacing: 5) {
-                            // Cụm Biển tốc độ P.127 + Đồng hồ tốc độ trực tiếp QCVN 41
+                            // Cụm Biển tốc độ P.127 ĐỘNG theo tuyến đường + Đồng hồ km/h
                             let currentSpeed = Int(locationManager.speedKmh.rounded())
-                            let isOverLimit = currentSpeed > 53
                             HStack(spacing: 5) {
                                 ZStack {
                                     Circle()
@@ -156,15 +201,15 @@ struct WatchRootView: View {
                                     Circle()
                                         .stroke(Color(red: 0.85, green: 0.12, blue: 0.09), lineWidth: 2.8)
                                         .frame(width: 24, height: 24)
-                                    Text("50")
-                                        .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                    Text("\(activeSpeedLimit)")
+                                        .font(.system(size: activeSpeedLimit >= 100 ? 8 : 9.5, weight: .heavy, design: .rounded))
                                         .foregroundColor(.black)
                                 }
 
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text("\(currentSpeed)")
                                         .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                        .foregroundColor(isOverLimit ? vnGold : .white)
+                                        .foregroundColor(isOverspeed ? vnGold : .white)
                                     Text("km/h")
                                         .font(.system(size: 7.5, weight: .bold))
                                         .foregroundColor(.white.opacity(0.78))
@@ -172,13 +217,12 @@ struct WatchRootView: View {
                             }
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
-                            .background(isOverLimit ? vnCrimson.opacity(0.95) : Color.black.opacity(0.86))
-                            .overlay(Capsule().stroke(vnGold.opacity(isOverLimit ? 0.9 : 0.45), lineWidth: 1))
+                            .background(isOverspeed ? vnCrimson.opacity(0.96) : Color.black.opacity(0.86))
+                            .overlay(Capsule().stroke(vnGold.opacity(isOverspeed ? 0.95 : 0.45), lineWidth: 1))
                             .clipShape(Capsule())
 
                             Spacer()
 
-                            // Nút Lớp bản đồ / Tìm kiếm nhanh
                             Button {
                                 WKInterfaceDevice.current().play(.click)
                                 showLayers = true
@@ -193,12 +237,12 @@ struct WatchRootView: View {
                             }
                             .buttonStyle(.plain)
 
-                            // Nút Về vị trí GPS hiện tại
                             Button {
                                 WKInterfaceDevice.current().play(.click)
                                 if locationManager.hasGPSFix {
                                     mapCenter = locationManager.currentCoordinate
                                     zoomLevel = max(zoomLevel, 16.0)
+                                    roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate, force: true)
                                 } else {
                                     locationManager.requestPermissionAndStart()
                                 }
@@ -234,6 +278,7 @@ struct WatchRootView: View {
                         },
                         onSavedFavorite: { place in
                             showVoice = false
+                            syncSavedToPhone()
                             flashToast("Đã lưu ★ \(place.name)")
                         }
                     )
@@ -254,6 +299,7 @@ struct WatchRootView: View {
                             showSearch = true
                         },
                         onFeedback: { msg in
+                            syncSavedToPhone()
                             flashToast(msg)
                         }
                     )
@@ -294,13 +340,31 @@ struct WatchRootView: View {
                 }
             }
         }
+        .onOpenURL { url in
+            handleDeepLink(url)
+        }
         .onAppear {
             theme = settingsStore.settings.watchMapTheme
             locationManager.requestPermissionAndStart()
             alwaysOn.startIfNeeded()
+            checkBatteryAndNightTheme()
+            roadIntelService.refreshIfNeeded(at: locationManager.hasGPSFix ? locationManager.currentCoordinate : mapCenter)
+            consumePendingQuickAction()
+
             let provider = tileProvider
             syncService.onOfflinePackInstalled = { [weak provider] in
                 provider?.reloadOfflinePacks()
+            }
+        }
+        .onChange(of: locationManager.currentCoordinate.latitude) { _, _ in
+            roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate)
+            checkOverspeedAlert()
+            checkBatteryAndNightTheme()
+        }
+        .onChange(of: roadIntelService.roadIntel) { _, intel in
+            if let intel {
+                UserDefaults.standard.set(intel.roadName, forKey: "vietdo_widget_road_name")
+                UserDefaults.standard.set(activeSpeedLimit, forKey: "vietdo_widget_speed_limit")
             }
         }
         .onChange(of: syncService.receivedDestination) { _, newPlace in
@@ -326,7 +390,7 @@ struct WatchRootView: View {
         }
     }
 
-    // MARK: - Màn hình Luôn sáng (Always-On OLED) khi hạ cổ tay: nhìn 0,5 giây biết ngay tốc độ & hướng đi
+    // MARK: - Màn hình Luôn sáng (Always-On OLED) khi hạ cổ tay: hiển thị tốc độ P.127 động & hướng đi
     private var alwaysOnExploreOLED: some View {
         TimelineView(.periodic(from: .now, by: 2.0)) { _ in
             VStack(spacing: 6) {
@@ -346,22 +410,89 @@ struct WatchRootView: View {
                     ZStack {
                         Circle().fill(Color.white).frame(width: 28, height: 28)
                         Circle().stroke(Color.red, lineWidth: 3).frame(width: 28, height: 28)
-                        Text("50")
-                            .font(.system(size: 11, weight: .heavy))
+                        Text("\(activeSpeedLimit)")
+                            .font(.system(size: activeSpeedLimit >= 100 ? 9 : 11, weight: .heavy))
                             .foregroundColor(.black)
                     }
                     Text("\(Int(locationManager.speedKmh.rounded())) km/h")
                         .font(.system(size: 22, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white)
+                        .foregroundColor(isOverspeed ? .red : .white)
                 }
 
-                Text("Nâng cổ tay để xem bản đồ 3D")
-                    .font(.system(size: 10))
+                Text(roadIntelService.roadIntel?.roadName ?? "Nâng cổ tay để xem bản đồ 3D")
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(.gray)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black)
         }
+    }
+
+    private func checkOverspeedAlert() {
+        guard isOverspeed, Date().timeIntervalSince(lastOverspeedAlertTime) > 12 else { return }
+        lastOverspeedAlertTime = Date()
+        HapticTurnEngine.shared.playOverspeedAlert()
+        VietnameseVoiceGuide.shared.speak(
+            "Cảnh báo! Vượt quá giới hạn \(activeSpeedLimit) ki lô mét trên giờ. Vui lòng giảm tốc độ."
+        )
+    }
+
+    private func checkBatteryAndNightTheme() {
+        let device = WKInterfaceDevice.current()
+        device.isBatteryMonitoringEnabled = true
+        let level = device.batteryLevel
+        if level >= 0 && level < 0.15 && !isLowBatteryMode {
+            isLowBatteryMode = true
+            flashToast("⚡ Pin dưới 15%: Bật tiết kiệm pin")
+        } else if level >= 0.20 && isLowBatteryMode {
+            isLowBatteryMode = false
+        }
+    }
+
+    private func consumePendingQuickAction() {
+        guard let action = UserDefaults.standard.string(forKey: VietDoQuickActionKey.pendingActionDefaultsKey) else { return }
+        UserDefaults.standard.removeObject(forKey: VietDoQuickActionKey.pendingActionDefaultsKey)
+        switch action {
+        case "go_home":
+            if let home = savedStore.homePlace { startQuickRoute(to: home) }
+        case "go_work":
+            if let work = savedStore.workPlace { startQuickRoute(to: work) }
+        case "park_here":
+            let saved = savedStore.saveParkedLocation(coordinate: locationManager.currentCoordinate)
+            UserDefaults.standard.set("🅿️ \(saved.name)", forKey: "vietdo_widget_parked_label")
+            syncSavedToPhone()
+            flashToast("Đã ghim 🅿️ vị trí đỗ xe")
+        default:
+            break
+        }
+    }
+
+    private func handleDeepLink(_ url: URL) {
+        switch url.host {
+        case "home":
+            if let home = savedStore.homePlace { startQuickRoute(to: home) }
+        case "work":
+            if let work = savedStore.workPlace { startQuickRoute(to: work) }
+        case "voice":
+            showVoice = true
+        case "park":
+            let saved = savedStore.saveParkedLocation(coordinate: locationManager.currentCoordinate)
+            UserDefaults.standard.set("🅿️ \(saved.name)", forKey: "vietdo_widget_parked_label")
+            syncSavedToPhone()
+            flashToast("Đã ghim 🅿️ vị trí đỗ xe")
+        default:
+            break
+        }
+    }
+
+    private func syncSavedToPhone() {
+        syncService.syncSavedPlacesTwoWay(
+            home: savedStore.homePlace,
+            work: savedStore.workPlace,
+            favorites: savedStore.favoritePlaces,
+            parked: savedStore.parkedLocation
+        )
     }
 
     private func startQuickRoute(to place: VietnamPlace) {
@@ -373,7 +504,7 @@ struct WatchRootView: View {
 
     private func flashToast(_ msg: String) {
         withAnimation { watchToast = msg }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) {
             if watchToast == msg {
                 withAnimation { watchToast = nil }
             }
