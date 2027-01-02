@@ -16,10 +16,10 @@
       "developerName": "Phạm Ngọc Thanh — Agribank",
       "subtitle": "Bản đồ 3D Việt Nam & Apple Watch Ultra Pro v8.2.1",
       "version": "8.2.1",
-      "versionDate": "2027-01-02T19:00:00Z",
-      "versionDescription": "• Mặc định nhúng Bản đồ 3D & Vệ tinh Copernicus 2026 chuẩn Cloud Run siêu nét\n• Tích hợp góc nhìn giao lộ thông minh 3D Smart Junction tự nâng góc 67° khi áp sát điểm rẽ\n• Biển gộp làn R.411/R.412 theo QCVN 41:2019 và vòng xuyến W.206 đếm lối ra\n• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n• Tối ưu 2 App ID cài mượt 100% qua BariStore / SideStore 0đ không cần PC lần sau",
-      "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/latest/download/VietDoWatch-WatchReady.ipa",
-      "size": 7508764,
+      "versionDate": "2027-01-02T19:03:18Z",
+      "versionDescription": "• Mặc định hiển thị Bản đồ 3D & Vệ tinh Copernicus 2026 chuẩn Cloud Run siêu nét\n• Tích hợp góc nhìn giao lộ thông minh 3D Smart Junction tự nâng góc 67° khi áp sát điểm rẽ\n• Biển gộp làn R.411/R.412 theo QCVN 41:2019 và vòng xuyến W.206 đếm lối ra\n• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n• Tối ưu 2 App ID cài mượt 100% qua BariStore / SideStore 0đ không cần PC lần sau",
+      "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/v8.2.1-b11-30/VietDoWatch-v8.2-WatchReady.ipa",
+      "size": 7530710,
       "minOSVersion": "17.0",
       "localizedDescription": "Bản đồ 3D bản sắc Việt chuẩn Cloud Run cho iPhone & Apple Watch: Vệ tinh Copernicus 2026 siêu nét, Góc nhìn giao lộ 3D Smart Junction 67°, Biển gộp làn R.411/R.412 QCVN 41:2019, 4 phương tiện (Ô tô • Xe máy • Xe đạp • Đi bộ), Giọng nói tiếng Việt 3 cấp độ, Chế độ Đi phượt tiết kiệm pin, Sơ đồ 3 làn đường, La bàn Beeline Moto II và Báo cáo cộng đồng 1 chạm.",
       "iconURL": "https://raw.githubusercontent.com/thanhnhhn-ship-it/vietdo-watch/main/Sources/VNMapCompanion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
@@ -28,11 +28,11 @@
       "versions": [
         {
           "version": "8.2.1",
-          "buildVersion": "11.1",
-          "date": "2027-01-02T19:00:00Z",
-          "localizedDescription": "• Mặc định nhúng Bản đồ 3D & Vệ tinh Copernicus 2026 chuẩn Cloud Run siêu nét\n• Tích hợp góc nhìn giao lộ thông minh 3D Smart Junction tự nâng góc 67° khi áp sát điểm rẽ\n• Biển gộp làn R.411/R.412 theo QCVN 41:2019 và vòng xuyến W.206 đếm lối ra\n• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n• Tối ưu 2 App ID cài mượt 100% qua BariStore / SideStore 0đ không cần PC lần sau",
-          "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/latest/download/VietDoWatch-WatchReady.ipa",
-          "size": 7508764,
+          "buildVersion": "11.30",
+          "date": "2027-01-02T19:03:18Z",
+          "localizedDescription": "• Mặc định hiển thị Bản đồ 3D & Vệ tinh Copernicus 2026 chuẩn Cloud Run siêu nét\n• Tích hợp góc nhìn giao lộ thông minh 3D Smart Junction tự nâng góc 67° khi áp sát điểm rẽ\n• Biển gộp làn R.411/R.412 theo QCVN 41:2019 và vòng xuyến W.206 đếm lối ra\n• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n• Tối ưu 2 App ID cài mượt 100% qua BariStore / SideStore 0đ không cần PC lần sau",
+          "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/v8.2.1-b11-30/VietDoWatch-v8.2-WatchReady.ipa",
+          "size": 7530710,
           "minOSVersion": "17.0"
         },
         {
