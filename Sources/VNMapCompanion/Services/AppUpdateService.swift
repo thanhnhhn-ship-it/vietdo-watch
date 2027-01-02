@@ -35,6 +35,11 @@ final class AppUpdateService: ObservableObject {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "1"
     }
 
+    var isBariStoreInstalled: Bool {
+        guard let url = URL(string: "baristore://") else { return false }
+        return UIApplication.shared.canOpenURL(url)
+    }
+
     var isSideStoreInstalled: Bool {
         guard let url = URL(string: "sidestore://") else { return false }
         return UIApplication.shared.canOpenURL(url)
@@ -80,12 +85,16 @@ final class AppUpdateService: ObservableObject {
         }
     }
 
-    /// Mở SideStore trên iPhone để cài/cập nhật ngay tệp IPA mà không cần cắm PC.
-    func openInstallInSideStore() {
+    /// Mở BariStore / SideStore trên iPhone để cài/cập nhật ngay tệp IPA mà không cần cắm PC.
+    func openInstallInBariStore() {
         let ipaURLString = latestRelease?.downloadURL.absoluteString
-            ?? "https://github.com/\(Self.repoSlug)/releases/latest/download/VietDoWatch-unsigned.ipa"
+            ?? "https://github.com/\(Self.repoSlug)/releases/latest/download/VietDoWatch-WatchReady.ipa"
         guard let encoded = ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return }
 
+        if isBariStoreInstalled, let url = URL(string: "baristore://install?url=\(encoded)") {
+            UIApplication.shared.open(url)
+            return
+        }
         if isSideStoreInstalled, let url = URL(string: "sidestore://install?url=\(encoded)") {
             UIApplication.shared.open(url)
             return
@@ -94,16 +103,25 @@ final class AppUpdateService: ObservableObject {
             UIApplication.shared.open(url)
             return
         }
-        // Nếu chưa cài SideStore/AltStore thì mở trực tiếp link tải IPA trên Safari
+        // Nếu chưa cài thì mở trực tiếp link tải IPA trên Safari
         if let directURL = URL(string: ipaURLString) {
             UIApplication.shared.open(directURL)
         }
     }
 
-    /// Thêm nguồn cập nhật ViệtĐồ vào SideStore / AltStore chỉ bằng 1 chạm.
-    func openAddSourceInSideStore() {
+    func openInstallInSideStore() {
+        openInstallInBariStore()
+    }
+
+    /// Thêm nguồn cập nhật ViệtĐồ vào BariStore / SideStore chỉ bằng 1 chạm.
+    func openAddSourceInBariStore() {
+        UIPasteboard.general.string = Self.sideStoreSourceURLString
         guard let encoded = Self.sideStoreSourceURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return }
 
+        if isBariStoreInstalled, let url = URL(string: "baristore://source?url=\(encoded)") {
+            UIApplication.shared.open(url)
+            return
+        }
         if isSideStoreInstalled, let url = URL(string: "sidestore://source?url=\(encoded)") {
             UIApplication.shared.open(url)
             return
@@ -112,16 +130,23 @@ final class AppUpdateService: ObservableObject {
             UIApplication.shared.open(url)
             return
         }
-        // Nếu chưa cài SideStore, sao chép link nguồn và mở trang tải SideStore chính thức
-        UIPasteboard.general.string = Self.sideStoreSourceURLString
-        if let docsURL = URL(string: "https://sidestore.io") {
+        // Nếu chưa cài, mở trang hướng dẫn cài đặt BariStore
+        if let docsURL = URL(string: "https://baristore.org") {
             UIApplication.shared.open(docsURL)
         }
     }
 
-    func copySideStoreSourceURL() {
+    func openAddSourceInSideStore() {
+        openAddSourceInBariStore()
+    }
+
+    func copyBariStoreSourceURL() {
         UIPasteboard.general.string = Self.sideStoreSourceURLString
-        statusMessage = "Đã sao chép đường dẫn nguồn SideStore vào bộ nhớ tạm."
+        statusMessage = "Đã sao chép link nguồn BariStore vào bộ nhớ tạm. Hãy mở BariStore dán link nguồn."
+    }
+
+    func copySideStoreSourceURL() {
+        copyBariStoreSourceURL()
     }
 
     // MARK: - Private Fetchers
@@ -204,7 +229,7 @@ final class AppUpdateService: ObservableObject {
             releaseDate: dateStr,
             releaseNotes: notes,
             downloadURL: downloadURL,
-            sourceLabel: "SideStore Source"
+            sourceLabel: "BariStore Source"
         )
     }
 

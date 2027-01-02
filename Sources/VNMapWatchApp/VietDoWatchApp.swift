@@ -46,6 +46,7 @@ struct WatchRootView: View {
     @State private var selectedPlace: VietnamPlace?
     @State private var activeRoute: ComputedRoute?
     @State private var watchToast: String?
+    @State private var selectedWatchTab: Int = 0
 
     private let vnCrimson = Color(red: 0.74, green: 0.11, blue: 0.11)
     private let vnGold = Color(red: 0.96, green: 0.77, blue: 0.19)
@@ -77,249 +78,48 @@ struct WatchRootView: View {
                 } else if isLuminanceReduced {
                     alwaysOnExploreOLED
                 } else {
-                    WatchMapCanvasView(
-                        tileProvider: tileProvider,
-                        center: $mapCenter,
-                        zoomLevel: $zoomLevel,
-                        theme: theme,
-                        userLocation: locationManager.hasGPSFix ? locationManager.currentCoordinate : nil,
-                        userHeading: locationManager.headingDegrees,
-                        destination: selectedPlace,
-                        interactive: true,
-                        is3DMode: is3DMode && !isLowBatteryMode
-                    )
-                    .ignoresSafeArea()
-
-                    // Lớp điều khiển Apple Watch 3D Pro: Giọng nói (Double Tap) • 3D/2D • Hay đến ★ • Tốc độ P.127 động • QCVN 41
-                    VStack(spacing: 0) {
-                        HStack(spacing: 4) {
-                            // 1 chạm (hoặc Double Tap 2 ngón tay): Ra lệnh giọng nói tiếng Việt
-                            Button {
-                                WKInterfaceDevice.current().play(.start)
-                                showVoice = true
-                            } label: {
-                                Image(systemName: "mic.fill")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 36, height: 36)
-                                    .background(vnCrimson)
-                                    .overlay(Circle().stroke(vnGold, lineWidth: 1.4))
-                                    .clipShape(Circle())
-                                    .shadow(color: vnCrimson.opacity(0.55), radius: 4)
-                            }
-                            .buttonStyle(.plain)
-                            .modifier(WatchDoubleTapModifier())
-
-                            Spacer()
-
-                            // Nút chuyển 3D/2D + Chấm xanh Luôn sáng / Tiết kiệm pin
-                            Button {
-                                WKInterfaceDevice.current().play(.directionUp)
-                                is3DMode.toggle()
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Circle()
-                                        .fill(isLowBatteryMode ? Color.orange : (alwaysOn.keepAwakeEnabled ? Color.green : Color.gray))
-                                        .frame(width: 5, height: 5)
-                                    Text(isLowBatteryMode ? "PIN" : (is3DMode ? "3D" : "2D"))
-                                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                        .foregroundColor(is3DMode ? vnGold : .white)
-                                }
-                                .padding(.horizontal, 8)
-                                .frame(height: 28)
-                                .background(Color.black.opacity(0.84))
-                                .overlay(Capsule().stroke(vnGold.opacity(is3DMode ? 0.7 : 0.25), lineWidth: 1))
-                                .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-
-                            Spacer()
-
-                            // 1 chạm: Điểm hay đến ★ + Đỗ xe 🅿️ + SOS
-                            Button {
-                                WKInterfaceDevice.current().play(.click)
-                                showFavorites = true
-                            } label: {
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundColor(vnGold)
-                                    .frame(width: 36, height: 36)
-                                    .background(Color.black.opacity(0.86))
-                                    .overlay(Circle().stroke(vnGold.opacity(0.6), lineWidth: 1.2))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
+                    TabView(selection: $selectedWatchTab) {
+                        watchMotoHUDTab
+                            .tag(0)
+                        watchMapTab
+                            .tag(1)
+                        NavigationStack {
+                            watchVoiceTab
                         }
-                        .padding(.horizontal, 6)
-                        .padding(.top, 2)
+                        .tag(2)
+                        NavigationStack {
+                            watchUtilitiesTab
+                        }
+                        .tag(3)
+                    }
+                    .tabViewStyle(.page)
 
-                        // Thẻ cảnh báo biển báo QCVN 41 động gần nhất (Camera, Trường học, Công trường...)
-                        if let toast = watchToast {
+                    if let toast = watchToast {
+                        VStack {
+                            Spacer()
                             Text(toast)
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(vnGold)
-                                .lineLimit(1)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.black.opacity(0.9))
-                                .overlay(Capsule().stroke(vnGold.opacity(0.5), lineWidth: 0.8))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Color.black.opacity(0.92))
+                                .overlay(Capsule().stroke(vnGold.opacity(0.6), lineWidth: 0.8))
                                 .clipShape(Capsule())
-                                .padding(.top, 4)
-                                .transition(.opacity)
-                        } else if let nearest = roadIntelService.nearestAlert(from: locationManager.hasGPSFix ? locationManager.currentCoordinate : mapCenter) {
-                            HStack(spacing: 4) {
-                                Text(nearest.alert.signCode)
-                                    .font(.system(size: 9, weight: .heavy))
-                                    .foregroundColor(.black)
-                                    .padding(.horizontal, 4)
-                                    .padding(.vertical, 1)
-                                    .background(vnGold)
-                                    .cornerRadius(4)
-                                Text("\(Int(nearest.distance))m • \(nearest.alert.title)")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundColor(.white)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Color.black.opacity(0.84))
-                            .overlay(Capsule().stroke(vnGold.opacity(0.45), lineWidth: 0.8))
-                            .clipShape(Capsule())
-                            .padding(.top, 4)
+                                .padding(.bottom, 6)
                         }
-
-                        Spacer()
-
-                        HStack(alignment: .bottom, spacing: 5) {
-                            // Cụm Biển tốc độ P.127 ĐỘNG theo tuyến đường + Đồng hồ km/h
-                            let currentSpeed = Int(locationManager.speedKmh.rounded())
-                            HStack(spacing: 5) {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color.white)
-                                        .frame(width: 24, height: 24)
-                                    Circle()
-                                        .stroke(Color(red: 0.85, green: 0.12, blue: 0.09), lineWidth: 2.8)
-                                        .frame(width: 24, height: 24)
-                                    Text("\(activeSpeedLimit)")
-                                        .font(.system(size: activeSpeedLimit >= 100 ? 8 : 9.5, weight: .heavy, design: .rounded))
-                                        .foregroundColor(.black)
-                                }
-
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text("\(currentSpeed)")
-                                        .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                        .foregroundColor(isOverspeed ? vnGold : .white)
-                                    Text("km/h")
-                                        .font(.system(size: 7.5, weight: .bold))
-                                        .foregroundColor(.white.opacity(0.78))
-                                }
-                            }
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background(isOverspeed ? vnCrimson.opacity(0.96) : Color.black.opacity(0.86))
-                            .overlay(Capsule().stroke(vnGold.opacity(isOverspeed ? 0.95 : 0.45), lineWidth: 1))
-                            .clipShape(Capsule())
-
-                            if locationManager.hasGPSFix {
-                                HStack(spacing: 2) {
-                                    Image(systemName: "location.north.line.fill")
-                                        .font(.system(size: 7))
-                                        .rotationEffect(.degrees(locationManager.headingDegrees))
-                                        .foregroundColor(vnGold)
-                                    Text("\(Int(locationManager.altitudeMeters.rounded()))m")
-                                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                                        .foregroundColor(.white)
-                                }
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 3)
-                                .background(Color.black.opacity(0.82))
-                                .overlay(Capsule().stroke(vnGold.opacity(0.4), lineWidth: 0.8))
-                                .clipShape(Capsule())
-                            }
-
-                            Spacer()
-
-                            Button {
-                                WKInterfaceDevice.current().play(.click)
-                                showLayers = true
-                            } label: {
-                                Image(systemName: "square.3.layers.3d")
-                                    .font(.system(size: 13.5, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 34, height: 34)
-                                    .background(Color.black.opacity(0.85))
-                                    .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                WKInterfaceDevice.current().play(.click)
-                                if locationManager.hasGPSFix {
-                                    mapCenter = locationManager.currentCoordinate
-                                    zoomLevel = max(zoomLevel, 16.0)
-                                    roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate, force: true)
-                                } else {
-                                    locationManager.requestPermissionAndStart()
-                                }
-                            } label: {
-                                Image(systemName: locationManager.hasGPSFix ? "location.fill" : "location")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 34, height: 34)
-                                    .background(vnCrimson.opacity(0.94))
-                                    .overlay(Circle().stroke(vnGold.opacity(0.7), lineWidth: 1))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.bottom, 6)
+                        .zIndex(200)
+                        .transition(.opacity)
                     }
-                    .zIndex(100)
                 }
             }
             .sheet(isPresented: $showVoice) {
                 NavigationStack {
-                    WatchVoiceCommandView(
-                        userLocation: locationManager.currentCoordinate,
-                        onSelectPlace: { place in
-                            showVoice = false
-                            startQuickRoute(to: place)
-                        },
-                        onToggle3D: {
-                            is3DMode.toggle()
-                            showVoice = false
-                            flashToast(is3DMode ? "Đã bật 3D nổi khối" : "Đã chuyển 2D")
-                        },
-                        onSavedFavorite: { place in
-                            showVoice = false
-                            syncSavedToPhone()
-                            flashToast("Đã lưu ★ \(place.name)")
-                        }
-                    )
+                    watchVoiceTab
                 }
             }
             .sheet(isPresented: $showFavorites) {
                 NavigationStack {
-                    WatchSavedPlacesView(
-                        userLocation: locationManager.currentCoordinate,
-                        onSelectPlace: { place in
-                            showFavorites = false
-                            selectedPlace = place
-                            mapCenter = place.coordinate
-                            zoomLevel = 16.0
-                        },
-                        onOpenSearch: {
-                            showFavorites = false
-                            showSearch = true
-                        },
-                        onFeedback: { msg in
-                            syncSavedToPhone()
-                            flashToast(msg)
-                        }
-                    )
+                    watchUtilitiesTab
                 }
             }
             .sheet(isPresented: $showSearch) {
@@ -407,6 +207,498 @@ struct WatchRootView: View {
         }
     }
 
+    // MARK: - 4 Tab Chuẩn Apple Watch v8.2 Đồng Bộ với Trình Giả Lập iPhone & Cloud Run
+    // Tab 0: Lái xe (Moto HUD 0.5s buồng lái xe máy / ô tô)
+    // Tab 1: Bản đồ (Bản đồ 3D toàn màn hình, 3D/2D, Vệ tinh Copernicus 2026)
+    // Tab 2: Giọng nói (Ra lệnh tiếng Việt rảnh tay)
+    // Tab 3: Tiện ích (Nhà riêng, Cơ quan, 🅿️ Đỗ xe, Hay đến ★ & Cứu hộ SOS)
+
+    // MARK: - TAB 0: LÁI XE (MOTO HUD BUỒNG LÁI 0.5s)
+    private var watchMotoHUDTab: some View {
+        ScrollView {
+            VStack(spacing: 5) {
+                // 1. Dải trạng thái / cảnh báo trên cùng
+                if let nearest = roadIntelService.nearestAlert(from: locationManager.hasGPSFix ? locationManager.currentCoordinate : mapCenter) {
+                    HStack(spacing: 4) {
+                        Text(nearest.alert.signCode)
+                            .font(.system(size: 9, weight: .heavy))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(vnGold)
+                            .cornerRadius(4)
+                        Text("\(Int(nearest.distance))m • \(nearest.alert.title)")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.85))
+                    .overlay(Capsule().stroke(vnGold.opacity(0.6), lineWidth: 0.8))
+                    .clipShape(Capsule())
+                } else if isOverspeed {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(vnGold)
+                        Text("VƯỢT TỐC ĐỘ: \(Int(locationManager.speedKmh.rounded())) / \(activeSpeedLimit) km/h")
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .foregroundColor(.white)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(vnCrimson)
+                    .clipShape(Capsule())
+                } else {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(alwaysOn.keepAwakeEnabled ? Color.green : Color.blue)
+                            .frame(width: 5, height: 5)
+                        Text("BUỒNG LÁI HUD 0.5s")
+                            .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                            .foregroundColor(vnGold)
+                        Spacer()
+                        Text(Date.now, style: .time)
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                }
+
+                // 2. Khối Glance HUD trung tâm
+                let currentSpeed = Int(locationManager.speedKmh.rounded())
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .fill(vnCrimson)
+                            .frame(width: 42, height: 42)
+                        Circle()
+                            .stroke(vnGold, lineWidth: 1.5)
+                            .frame(width: 42, height: 42)
+                        Image(systemName: "location.north.fill")
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundColor(vnGold)
+                            .rotationEffect(.degrees(locationManager.headingDegrees))
+                    }
+                    .shadow(color: vnCrimson.opacity(0.6), radius: 4)
+
+                    VStack(alignment: .leading, spacing: -2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text("\(currentSpeed)")
+                                .font(.system(size: 27, weight: .heavy, design: .rounded))
+                                .foregroundColor(isOverspeed ? vnGold : .white)
+                            Text("km/h")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(.white.opacity(0.8))
+                        }
+
+                        // Sơ đồ làn đường 3 làn (↖ ↑ ↗) & chỉ dẫn
+                        HStack(spacing: 4) {
+                            Text("↖")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.gray.opacity(0.8))
+                            Text("↑")
+                                .font(.system(size: 12, weight: .black))
+                                .foregroundColor(vnGold)
+                            Text("↗")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.gray.opacity(0.8))
+                            Text("Làn xe máy bên phải")
+                                .font(.system(size: 8.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.85))
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.88))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(vnGold.opacity(0.4), lineWidth: 1))
+                .cornerRadius(14)
+
+                // 3. Tên đường hiện tại
+                HStack(spacing: 4) {
+                    Image(systemName: "road.lanes")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(vnGold)
+                    Text(roadIntelService.roadIntel?.roadName ?? "Đang định vị tuyến đường...")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                .padding(.horizontal, 6)
+
+                // 4. Lưới 4 nút thao tác nhanh 1 chạm (Quick Actions 2x2)
+                VStack(spacing: 4) {
+                    HStack(spacing: 4) {
+                        Button {
+                            WKInterfaceDevice.current().play(.click)
+                            if let home = savedStore.homePlace {
+                                startQuickRoute(to: home)
+                            } else {
+                                savedStore.setHome(coordinate: locationManager.currentCoordinate)
+                                syncSavedToPhone()
+                                flashToast("Đã lưu vị trí Nhà riêng")
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "house.fill")
+                                    .foregroundColor(.green)
+                                    .font(.system(size: 11))
+                                Text(savedStore.homePlace != nil ? "Về Nhà" : "Lưu Nhà")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background(Color.green.opacity(0.24))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.green.opacity(0.5), lineWidth: 0.8))
+                            .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            WKInterfaceDevice.current().play(.click)
+                            if let work = savedStore.workPlace {
+                                startQuickRoute(to: work)
+                            } else {
+                                savedStore.setWork(coordinate: locationManager.currentCoordinate)
+                                syncSavedToPhone()
+                                flashToast("Đã lưu vị trí Cơ quan")
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "building.2.fill")
+                                    .foregroundColor(.cyan)
+                                    .font(.system(size: 11))
+                                Text(savedStore.workPlace != nil ? "Đi Làm" : "Lưu C.Q")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background(Color.cyan.opacity(0.24))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.cyan.opacity(0.5), lineWidth: 0.8))
+                            .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    HStack(spacing: 4) {
+                        Button {
+                            WKInterfaceDevice.current().play(.click)
+                            if let parked = savedStore.parkedLocation {
+                                startQuickRoute(to: parked)
+                            } else {
+                                let saved = savedStore.saveParkedLocation(coordinate: locationManager.currentCoordinate)
+                                UserDefaults.standard.set("🅿️ \(saved.name)", forKey: "vietdo_widget_parked_label")
+                                syncSavedToPhone()
+                                flashToast("Đã ghim 🅿️ chỗ đỗ xe")
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "parkingsign.circle.fill")
+                                    .foregroundColor(.orange)
+                                    .font(.system(size: 11))
+                                Text(savedStore.parkedLocation != nil ? "Tìm Xe 🅿️" : "Ghim Xe")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background(Color.orange.opacity(0.24))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.orange.opacity(0.5), lineWidth: 0.8))
+                            .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            WKInterfaceDevice.current().play(.click)
+                            selectedWatchTab = 1
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "map.fill")
+                                    .foregroundColor(vnGold)
+                                    .font(.system(size: 11))
+                                Text("Bản Đồ 3D")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background(vnCrimson.opacity(0.4))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(vnGold.opacity(0.6), lineWidth: 0.8))
+                            .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // 5. Thanh đáy: Biển báo P.127 + Độ cao DEM + La bàn độ
+                HStack(spacing: 5) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 21, height: 21)
+                        Circle()
+                            .stroke(Color(red: 0.85, green: 0.12, blue: 0.09), lineWidth: 2.3)
+                            .frame(width: 21, height: 21)
+                        Text("\(activeSpeedLimit)")
+                            .font(.system(size: activeSpeedLimit >= 100 ? 7 : 8.5, weight: .heavy, design: .rounded))
+                            .foregroundColor(.black)
+                    }
+
+                    if locationManager.hasGPSFix {
+                        HStack(spacing: 2) {
+                            Text("⛰️ \(Int(locationManager.altitudeMeters.rounded()))m")
+                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(Color.black.opacity(0.8))
+                        .cornerRadius(5)
+
+                        HStack(spacing: 2) {
+                            Text("🧭 \(Int(locationManager.headingDegrees.rounded()))°")
+                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                .foregroundColor(vnGold)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(Color.black.opacity(0.8))
+                        .cornerRadius(5)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        selectedWatchTab = 2
+                    } label: {
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 25, height: 25)
+                            .background(vnCrimson)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 6)
+                .padding(.top, 1)
+            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+        }
+    }
+
+    // MARK: - TAB 1: BẢN ĐỒ 3D TOÀN MÀN HÌNH
+    private var watchMapTab: some View {
+        ZStack {
+            WatchMapCanvasView(
+                tileProvider: tileProvider,
+                center: $mapCenter,
+                zoomLevel: $zoomLevel,
+                theme: theme,
+                userLocation: locationManager.hasGPSFix ? locationManager.currentCoordinate : nil,
+                userHeading: locationManager.headingDegrees,
+                destination: selectedPlace,
+                interactive: true,
+                is3DMode: is3DMode && !isLowBatteryMode
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                // Thanh điều khiển trên đỉnh
+                HStack(spacing: 4) {
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        selectedWatchTab = 2
+                    } label: {
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 32, height: 32)
+                            .background(vnCrimson)
+                            .overlay(Circle().stroke(vnGold, lineWidth: 1.2))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button {
+                        WKInterfaceDevice.current().play(.directionUp)
+                        is3DMode.toggle()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Circle()
+                                .fill(isLowBatteryMode ? Color.orange : (alwaysOn.keepAwakeEnabled ? Color.green : Color.gray))
+                                .frame(width: 5, height: 5)
+                            Text(isLowBatteryMode ? "PIN" : (is3DMode ? "3D" : "2D"))
+                                .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                                .foregroundColor(is3DMode ? vnGold : .white)
+                        }
+                        .padding(.horizontal, 7)
+                        .frame(height: 26)
+                        .background(Color.black.opacity(0.85))
+                        .overlay(Capsule().stroke(vnGold.opacity(is3DMode ? 0.7 : 0.25), lineWidth: 1))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        selectedWatchTab = 0
+                    } label: {
+                        Image(systemName: "gauge.with.needle.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(vnGold)
+                            .frame(width: 32, height: 32)
+                            .background(Color.black.opacity(0.85))
+                            .overlay(Circle().stroke(vnGold.opacity(0.6), lineWidth: 1))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 6)
+                .padding(.top, 2)
+
+                if let nearest = roadIntelService.nearestAlert(from: locationManager.hasGPSFix ? locationManager.currentCoordinate : mapCenter) {
+                    HStack(spacing: 4) {
+                        Text(nearest.alert.signCode)
+                            .font(.system(size: 8.5, weight: .heavy))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 3)
+                            .padding(.vertical, 1)
+                            .background(vnGold)
+                            .cornerRadius(3)
+                        Text("\(Int(nearest.distance))m • \(nearest.alert.title)")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.black.opacity(0.84))
+                    .overlay(Capsule().stroke(vnGold.opacity(0.45), lineWidth: 0.8))
+                    .clipShape(Capsule())
+                    .padding(.top, 2)
+                }
+
+                Spacer()
+
+                HStack(alignment: .bottom, spacing: 4) {
+                    let currentSpeed = Int(locationManager.speedKmh.rounded())
+                    HStack(spacing: 4) {
+                        ZStack {
+                            Circle().fill(Color.white).frame(width: 21, height: 21)
+                            Circle().stroke(Color(red: 0.85, green: 0.12, blue: 0.09), lineWidth: 2.3).frame(width: 21, height: 21)
+                            Text("\(activeSpeedLimit)")
+                                .font(.system(size: activeSpeedLimit >= 100 ? 7 : 8.5, weight: .heavy, design: .rounded))
+                                .foregroundColor(.black)
+                        }
+                        Text("\(currentSpeed)")
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .foregroundColor(isOverspeed ? vnGold : .white)
+                        Text("km/h")
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(isOverspeed ? vnCrimson.opacity(0.96) : Color.black.opacity(0.86))
+                    .overlay(Capsule().stroke(vnGold.opacity(isOverspeed ? 0.95 : 0.45), lineWidth: 0.8))
+                    .clipShape(Capsule())
+
+                    Spacer()
+
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        showLayers = true
+                    } label: {
+                        Image(systemName: "square.3.layers.3d")
+                            .font(.system(size: 12.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Color.black.opacity(0.85))
+                            .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        if locationManager.hasGPSFix {
+                            mapCenter = locationManager.currentCoordinate
+                            zoomLevel = max(zoomLevel, 16.0)
+                            roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate, force: true)
+                        } else {
+                            locationManager.requestPermissionAndStart()
+                        }
+                    } label: {
+                        Image(systemName: locationManager.hasGPSFix ? "location.fill" : "location")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 32, height: 32)
+                            .background(vnCrimson.opacity(0.94))
+                            .overlay(Circle().stroke(vnGold.opacity(0.7), lineWidth: 1))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 6)
+                .padding(.bottom, 4)
+            }
+        }
+    }
+
+    // MARK: - TAB 2: GIỌNG NÓI TIẾNG VIỆT
+    private var watchVoiceTab: some View {
+        WatchVoiceCommandView(
+            userLocation: locationManager.hasGPSFix ? locationManager.currentCoordinate : mapCenter,
+            onSelectPlace: { place in
+                showVoice = false
+                startQuickRoute(to: place)
+            },
+            onToggle3D: {
+                is3DMode.toggle()
+                showVoice = false
+                flashToast(is3DMode ? "Đã bật 3D nổi khối" : "Đã chuyển 2D")
+            },
+            onSavedFavorite: { place in
+                showVoice = false
+                syncSavedToPhone()
+                flashToast("Đã lưu ★ \(place.name)")
+            }
+        )
+    }
+
+    // MARK: - TAB 3: TIỆN ÍCH & ĐỖ XE
+    private var watchUtilitiesTab: some View {
+        WatchSavedPlacesView(
+            userLocation: locationManager.hasGPSFix ? locationManager.currentCoordinate : mapCenter,
+            onSelectPlace: { place in
+                showFavorites = false
+                selectedPlace = place
+                mapCenter = place.coordinate
+                zoomLevel = 16.0
+                selectedWatchTab = 1
+            },
+            onOpenSearch: {
+                showFavorites = false
+                showSearch = true
+            },
+            onFeedback: { msg in
+                syncSavedToPhone()
+                flashToast(msg)
+            }
+        )
+    }
+
     // MARK: - Màn hình Luôn sáng (Always-On OLED) khi hạ cổ tay: hiển thị tốc độ P.127 động & hướng đi
     private var alwaysOnExploreOLED: some View {
         TimelineView(.periodic(from: .now, by: 2.0)) { _ in
@@ -492,7 +784,7 @@ struct WatchRootView: View {
         case "work":
             if let work = savedStore.workPlace { startQuickRoute(to: work) }
         case "voice":
-            showVoice = true
+            selectedWatchTab = 2
         case "park":
             let saved = savedStore.saveParkedLocation(coordinate: locationManager.currentCoordinate)
             UserDefaults.standard.set("🅿️ \(saved.name)", forKey: "vietdo_widget_parked_label")

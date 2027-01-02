@@ -151,10 +151,11 @@ jobs:
           )
           app["versionDescription"] = (
               "• Mặc định hiển thị Bản đồ 3D & Vệ tinh Copernicus 2026 chuẩn Cloud Run siêu nét\n"
+              "• Đồng bộ giao diện Apple Watch 4-tab (Lái xe • Bản đồ • Giọng nói • Tiện ích) chuẩn giả lập iPhone\n"
               "• Tích hợp góc nhìn giao lộ thông minh 3D Smart Junction tự nâng góc 67° khi áp sát điểm rẽ\n"
               "• Biển gộp làn R.411/R.412 theo QCVN 41:2019 và vòng xuyến W.206 đếm lối ra\n"
               "• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n"
-              "• Tối ưu 2 App ID cài mượt 100% qua BariStore / SideStore 0đ không cần PC lần sau"
+              "• Cài đặt & cập nhật 1 chạm 100% qua BariStore 0đ không cần PC"
           )
           app["tintColor"] = "#B91C1C"
 

@@ -33,7 +33,7 @@ struct PhoneSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                // 0. Cập nhật ứng dụng trực tiếp trên iPhone (Miễn phí $0, không cần cắm PC qua SideStore)
+                // 0. Cập nhật ứng dụng trực tiếp trên iPhone qua BariStore (Miễn phí $0, không cần cắm PC)
                 Section {
                     HStack {
                         Label("Phiên bản đang cài", systemImage: updater.hasUpdateAvailable ? "arrow.down.circle.fill" : "checkmark.circle.fill")
@@ -73,9 +73,9 @@ struct PhoneSettingsView: View {
 
                         Button {
                             PhoneHaptics.success()
-                            updater.openInstallInSideStore()
+                            updater.openInstallInBariStore()
                         } label: {
-                            Label(updater.hasUpdateAvailable ? "Cập nhật ngay" : "Cài lại qua SideStore", systemImage: "iphone.and.arrow.forward")
+                            Label(updater.hasUpdateAvailable ? "Cập nhật qua BariStore" : "Cài qua BariStore", systemImage: "arrow.down.app.fill")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -84,10 +84,10 @@ struct PhoneSettingsView: View {
 
                     Button {
                         PhoneHaptics.light()
-                        updater.openAddSourceInSideStore()
+                        updater.openAddSourceInBariStore()
                     } label: {
                         Label(
-                            updater.isSideStoreInstalled ? "Thêm nguồn ViệtĐồ vào SideStore (1 chạm)" : "Cài SideStore miễn phí để cập nhật không cần PC",
+                            updater.isBariStoreInstalled ? "Thêm nguồn ViệtĐồ vào BariStore (1 chạm)" : "Thêm nguồn vào BariStore (1 chạm)",
                             systemImage: "plus.app.fill"
                         )
                         .font(.caption.weight(.semibold))
@@ -96,9 +96,9 @@ struct PhoneSettingsView: View {
                     HStack(spacing: 12) {
                         Button {
                             PhoneHaptics.light()
-                            updater.copySideStoreSourceURL()
+                            updater.copyBariStoreSourceURL()
                         } label: {
-                            Label("Copy link nguồn SideStore", systemImage: "doc.on.doc")
+                            Label("Sao chép link nguồn BariStore", systemImage: "doc.on.doc")
                                 .font(.caption)
                         }
                         Spacer()
@@ -108,9 +108,9 @@ struct PhoneSettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Cập nhật Ứng dụng trên iPhone (Miễn phí • Không cần PC)")
+                    Text("Cập nhật Ứng dụng qua BariStore (Miễn phí • Không cần PC)")
                 } footer: {
-                    Text("Cài SideStore 1 lần duy nhất từ PC, sau đó thêm nguồn ViệtĐồ. Mỗi khi có phiên bản mới, chỉ cần bấm 'Cập nhật ngay' trên iPhone (không cần cắm cáp, hỗ trợ Apple ID miễn phí).")
+                    Text("Cài BariStore trên iPhone để cài đặt & cập nhật trực tiếp mà không cần máy tính. Thêm nguồn ViệtĐồ 1 lần, mỗi khi có bản mới chỉ cần mở BariStore bấm Cập nhật ngay (hỗ trợ Apple ID miễn phí 0đ, tối ưu 2 App ID iPhone & Apple Watch).")
                 }
 
                 // 1. Cấu hình Google Maps Platform
