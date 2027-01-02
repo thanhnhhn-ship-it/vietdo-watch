@@ -3674,3 +3674,198 @@ body,
     transform: scale(1.02);
   }
 }
+
+/* ==========================================================================
+   13. ViệtĐồ 3D v7.0 — Đa Phương Tiện (4 Chế Độ), Quét Tuyến & Báo Cáo Cộng Đồng
+   ========================================================================== */
+.vn-report-rail-btn {
+  background: linear-gradient(135deg, #d97706, #b45309) !important;
+  color: #fffdf5 !important;
+  border: 1.5px solid rgba(253, 224, 71, 0.72) !important;
+}
+
+.mode-segmented-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.mode-segmented-4 .seg-btn {
+  padding: 7px 4px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.route-corridor-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: -2px;
+}
+
+.corridor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.corridor-pill.safe {
+  background: rgba(21, 128, 61, 0.12);
+  color: #166534;
+  border-color: rgba(22, 163, 74, 0.28);
+}
+
+.corridor-pill.warn {
+  background: rgba(217, 119, 6, 0.14);
+  color: #92400e;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.corridor-pill.danger {
+  background: rgba(185, 28, 28, 0.15);
+  color: #991b1b;
+  border-color: rgba(220, 38, 38, 0.38);
+}
+
+.corridor-pill.info {
+  background: rgba(3, 105, 161, 0.12);
+  color: #075985;
+  border-color: rgba(14, 165, 233, 0.3);
+}
+
+[data-vn-theme='pho_co_oled'] .corridor-pill.safe {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+[data-vn-theme='pho_co_oled'] .corridor-pill.warn {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+}
+[data-vn-theme='pho_co_oled'] .corridor-pill.danger {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+[data-vn-theme='pho_co_oled'] .corridor-pill.info {
+  background: rgba(14, 165, 233, 0.2);
+  color: #7dd3fc;
+}
+
+.report-modal-shell {
+  width: min(368px, calc(100vw - 24px));
+  background: var(--surface-solid);
+  color: var(--text-primary);
+  border-radius: 22px;
+  border: 1px solid var(--hairline);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-kind-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-kind-btn {
+  width: 100%;
+  border: 1.5px solid var(--hairline-soft);
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  border-radius: 13px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.report-kind-btn.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.report-kind-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.report-kind-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.report-kind-copy strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.report-kind-copy span {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.report-speed-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-sub-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.report-speed-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+
+.report-spd-chip {
+  border: 2px solid #dc2626;
+  background: #ffffff;
+  color: #111827;
+  border-radius: 50%;
+  height: 36px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.report-spd-chip.active {
+  background: #dc2626;
+  color: #fde047;
+}
+
+.report-note-input {
+  width: 100%;
+  border: 1px solid var(--hairline);
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+

@@ -262,20 +262,25 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
     };
   }, []);
 
-  const isMotorbikeForbidden = travelMode === 'motorbike' && Boolean(roadIntel?.isExpressway);
+  const isVehicleForbidden =
+    (travelMode === 'motorbike' || travelMode === 'bicycle') && Boolean(roadIntel?.isExpressway);
   const effectiveLimit =
     travelMode === 'motorbike'
       ? (roadIntel?.motorbikeLimitKmh ?? 50)
-      : (roadIntel?.carLimitKmh ?? 50);
+      : travelMode === 'walking' || travelMode === 'bicycle'
+        ? 0
+        : (roadIntel?.carLimitKmh ?? 50);
 
   const demoStage = !activeRoute && motoDemoIndex !== null ? MOTO_DEMO_STAGES[motoDemoIndex] : null;
   const displaySpeed = demoStage ? demoStage.speedKmh : speedKmh;
-  const isOverspeed = !isMotorbikeForbidden && displaySpeed > (effectiveLimit || 50) + 3;
+  const isOverspeed =
+    !isVehicleForbidden && effectiveLimit > 0 && displaySpeed > effectiveLimit + 3;
 
-  // Ưu tiên biển báo nguy hiểm cho xe máy: Cấm xe máy (P.104), Camera AI, Đường sắt, Công trường
+  // Ưu tiên biển báo nguy hiểm theo phương tiện: Cấm xe máy/xe đạp, Camera AI, Ngập úng, Ùn tắc, Đường sắt, Công trường
   const nearestPriority =
-    nearbySigns.find((s) => ['no_motorbike', 'camera', 'railway', 'construction'].includes(s.alert.kind)) ??
-    nearbySigns[0];
+    nearbySigns.find((s) =>
+      ['no_motorbike', 'no_bicycle', 'camera', 'flood', 'traffic_jam', 'railway', 'construction'].includes(s.alert.kind)
+    ) ?? nearbySigns[0];
 
   const primaryStep = activeRoute?.steps?.[0];
   const nextStep = activeRoute?.steps?.[1];
@@ -312,23 +317,43 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
       : '#4ade80';
 
   const showTurnSignal =
-    hasGuidance && activeDistMeters <= 140 && (directionKind === 'left' || directionKind === 'right' || directionKind === 'uturn');
+    hasGuidance &&
+    (travelMode === 'motorbike' || travelMode === 'car' || Boolean(demoStage)) &&
+    activeDistMeters <= 140 &&
+    (directionKind === 'left' || directionKind === 'right' || directionKind === 'uturn');
 
   const laneHint = demoStage
     ? demoStage.laneHint
     : directionKind === 'left'
-      ? 'Áp sát làn trái • Xi-nhan trái'
+      ? travelMode === 'walking'
+        ? 'Rẽ trái qua vạch sang đường'
+        : 'Áp sát làn trái • Xi-nhan trái'
       : directionKind === 'right'
-        ? 'Giữ làn xe máy phải • Xi-nhan phải'
+        ? travelMode === 'car'
+          ? 'Chuyển làn phải • Xi-nhan phải'
+          : 'Giữ làn phải • Rẽ phải an toàn'
         : directionKind === 'uturn'
           ? 'Giảm tốc • Quan sát quay đầu'
-          : 'Đi thẳng làn xe máy bên phải';
+          : travelMode === 'car'
+            ? 'Giữ đúng làn ô tô • Đủ khoảng cách'
+            : travelMode === 'bicycle'
+              ? 'Đi sát lề phải / làn xe đạp'
+              : travelMode === 'walking'
+                ? 'Đi trên vỉa hè & vạch sang đường'
+                : 'Đi thẳng làn xe máy bên phải';
 
   const turnTitle = demoStage
     ? demoStage.street
     : activeRoute
       ? primaryStep?.instruction || activeRoute.destination.name
-      : roadIntel?.roadName || 'Sẵn sàng dẫn đường Xe máy';
+      : roadIntel?.roadName ||
+        (travelMode === 'car'
+          ? 'Sẵn sàng dẫn đường Ô tô'
+          : travelMode === 'bicycle'
+            ? 'Sẵn sàng dẫn đường Xe đạp'
+            : travelMode === 'walking'
+              ? 'Sẵn sàng dẫn đường Đi bộ'
+              : 'Sẵn sàng dẫn đường Xe máy');
 
   const nextTurnTitle = demoStage
     ? demoStage.nextStreet
@@ -559,8 +584,8 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           <div className="watch-modal-title-row">
             <DongSonCrestSvg size={24} />
             <div>
-              <h3>Apple Watch Moto HUD • v6.5</h3>
-              <p>Nhìn 0.5s khi lái xe máy • Nắng gắt • Camera AI • Xi-nhan</p>
+              <h3>Apple Watch HUD • v7.0</h3>
+              <p>Ô tô • Xe máy • Xe đạp • Đi bộ • Nắng gắt • Camera AI</p>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng xem Apple Watch Moto HUD">
@@ -568,7 +593,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           </button>
         </div>
 
-        {/* 4 tab chuẩn người lái xe máy: Lái xe HUD • Bản đồ 3D • Giọng nói • Tiện ích */}
+        {/* 4 tab chuẩn người lái: Dẫn đường HUD • Bản đồ 3D • Giọng nói • Tiện ích */}
         <div className="watch-mode-tabs watch-mode-tabs-4" role="tablist">
           <button
             type="button"
@@ -612,13 +637,17 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           {/* Vỏ khung Apple Watch Ultra 49mm Titanium */}
           <div className="watch-bezel">
             <div className={`watch-screen ${sunlightMode ? 'sunlight-mode' : ''}`}>
-              {/* TAB 1 (MẶC ĐỊNH): MOTO HUD 0.5 GIÂY SIÊU TRỰC QUAN CHO XE MÁY */}
+              {/* TAB 1 (MẶC ĐỊNH): HUD 0.5 GIÂY SIÊU TRỰC QUAN CHO ĐỦ 4 PHƯƠNG TIỆN */}
               {activeTab === 'moto' && (
                 <div className={`watch-moto-hud ${sunlightMode ? 'sunlight' : ''}`}>
-                  {/* 1. Dải cảnh báo thông minh xe máy (P.104 / Camera AI / Mưa trơn / Thời tiết) */}
-                  {isMotorbikeForbidden ? (
+                  {/* 1. Dải cảnh báo thông minh (P.104 / P.110a / Camera AI / Mưa trơn / Thời tiết) */}
+                  {isVehicleForbidden ? (
                     <div className="moto-alert-ribbon danger">
-                      <span>⛔ P.104 CẤM XE MÁY • CHUYỂN HƯỚNG!</span>
+                      <span>
+                        {travelMode === 'bicycle'
+                          ? '⛔ P.110a CẤM XE ĐẠP • ĐI ĐƯỜNG GOM!'
+                          : '⛔ P.104 CẤM XE MÁY • CHUYỂN HƯỚNG!'}
+                      </span>
                     </div>
                   ) : demoStage?.alertBadge ? (
                     <div className="moto-alert-ribbon camera">
@@ -732,10 +761,18 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                     )}
                   </div>
 
-                  {/* 5. Thanh tốc độ P.127 Xe máy + ETA + Chuyển nhanh Bản đồ 3D */}
+                  {/* 5. Thanh tốc độ P.127 / P.110a + ETA / Calo / Bước chân + Chuyển nhanh Bản đồ 3D */}
                   <div className={`moto-bottom-bar ${isOverspeed ? 'overspeed' : ''}`}>
                     <VietTrafficSignSvg
-                      kind={isMotorbikeForbidden ? 'no_motorbike' : 'speed_sign'}
+                      kind={
+                        isVehicleForbidden
+                          ? travelMode === 'bicycle'
+                            ? 'no_bicycle'
+                            : 'no_motorbike'
+                          : effectiveLimit > 0
+                            ? 'speed_sign'
+                            : 'traffic_light'
+                      }
                       speedLimit={effectiveLimit || 50}
                       size={26}
                     />
@@ -745,8 +782,16 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                         {demoStage
                           ? `${demoStage.etaText} • ${demoStage.remainText}`
                           : activeRoute
-                            ? `${formatDuration(activeRoute.totalDurationSeconds)} • ${formatDistance(activeRoute.totalDistanceMeters, settings.distanceUnit)}`
-                            : `P.127: ${effectiveLimit || 50} km/h`}
+                            ? travelMode === 'walking'
+                              ? `👣 ~${Math.round(activeRoute.totalDistanceMeters * 1.32).toLocaleString('vi-VN')} bước`
+                              : travelMode === 'bicycle'
+                                ? `🔥 ~${Math.max(10, Math.round((activeRoute.totalDistanceMeters / 1000) * 34))} kcal • ${formatDuration(activeRoute.totalDurationSeconds)}`
+                                : `${formatDuration(activeRoute.totalDurationSeconds)} • ${formatDistance(activeRoute.totalDistanceMeters, settings.distanceUnit)}`
+                            : effectiveLimit > 0
+                              ? `P.127: ${effectiveLimit} km/h`
+                              : travelMode === 'bicycle'
+                                ? 'Chế độ Xe đạp'
+                                : 'Chế độ Đi bộ'}
                       </span>
                     </div>
                     <button
@@ -772,7 +817,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 2: BẢN ĐỒ 3D TRỰC TIẾP TỰ ĐỘNG ZOOM THEO TỐC ĐỘ XE MÁY */}
+              {/* TAB 2: BẢN ĐỒ 3D TRỰC TIẾP TỰ ĐỘNG ZOOM THEO TỐC ĐỘ */}
               {activeTab === 'map' && (
                 <>
                   <div className="watch-map-surface">
@@ -858,7 +903,15 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
                   <div className="watch-hud-bottom">
                     <div className={`watch-speed-pill ${isOverspeed ? 'overspeed' : ''}`}>
                       <VietTrafficSignSvg
-                        kind={isMotorbikeForbidden ? 'no_motorbike' : 'speed_sign'}
+                        kind={
+                          isVehicleForbidden
+                            ? travelMode === 'bicycle'
+                              ? 'no_bicycle'
+                              : 'no_motorbike'
+                            : effectiveLimit > 0
+                              ? 'speed_sign'
+                              : 'traffic_light'
+                        }
                         speedLimit={effectiveLimit || 50}
                         size={26}
                       />

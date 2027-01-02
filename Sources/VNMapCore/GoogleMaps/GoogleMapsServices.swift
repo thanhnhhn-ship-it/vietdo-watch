@@ -406,6 +406,7 @@ public final class GoogleRoutesService {
             switch mode {
             case .motorbike: return "TWO_WHEELER"
             case .car: return "DRIVE"
+            case .bicycle: return "BICYCLE"
             case .walking: return "WALK"
             }
         }()

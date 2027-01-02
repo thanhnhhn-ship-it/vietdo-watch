@@ -188,7 +188,7 @@ app.post('/api/routes', (req, res) => {
   });
 });
 
-// Định tuyến miễn phí 2 tầng: Valhalla Việt Nam (ưu tiên xe máy/ngõ nhỏ) + OSRM dự phòng xuyên Việt (không cần API Key)
+// Định tuyến miễn phí 2 tầng cho đủ 4 phương tiện (Xe máy, Ô tô, Xe đạp, Đi bộ): Valhalla Việt Nam + OSRM dự phòng xuyên Việt
 app.post('/api/valhalla-route', async (req, res) => {
   const origin = toLatLng(req.body?.origin);
   const destination = toLatLng(req.body?.destination);
@@ -196,7 +196,7 @@ app.post('/api/valhalla-route', async (req, res) => {
     return res.status(400).json({ error: 'Thiếu tọa độ định tuyến.' });
   }
 
-  const costing = ['motor_scooter', 'auto', 'pedestrian'].includes(req.body?.costing)
+  const costing = ['motor_scooter', 'auto', 'bicycle', 'pedestrian'].includes(req.body?.costing)
     ? req.body.costing
     : 'motor_scooter';
   const avoidHighways = Boolean(req.body?.avoidHighways);
@@ -232,6 +232,15 @@ app.post('/api/valhalla-route', async (req, res) => {
       use_ferry: avoidFerries ? 0.0 : 0.5,
       alley_factor: 5.0,
     };
+  } else if (costing === 'bicycle') {
+    costingOptions.bicycle = {
+      bicycle_type: 'Hybrid',
+      cycling_speed: 17,
+      use_roads: 0.32,
+      use_hills: 0.25,
+      avoid_bad_surfaces: 0.65,
+      use_ferry: avoidFerries ? 0.0 : 0.5,
+    };
   } else {
     costingOptions.pedestrian = {
       walking_speed: 4.8,
@@ -263,10 +272,10 @@ app.post('/api/valhalla-route', async (req, res) => {
 
   // Dự phòng tự động sang OSRM (hỗ trợ cả tuyến xuyên Việt > 500km hoàn toàn miễn phí)
   try {
-    const profile = costing === 'pedestrian' ? 'foot' : 'driving';
+    const profile = costing === 'pedestrian' ? 'foot' : costing === 'bicycle' ? 'bike' : 'driving';
     const osrmUrl = `https://router.project-osrm.org/route/v1/${profile}/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=polyline&steps=true`;
     const osrmResp = await fetch(osrmUrl, {
-      headers: { 'User-Agent': 'VietDoGNav/2.3 (Vietnam Smart Map)' },
+      headers: { 'User-Agent': 'VietDoGNav/7.0 (Vietnam Smart Map)' },
     });
     const osrmData = await osrmResp.json().catch(() => ({}));
     const r0 = osrmData?.routes?.[0];
@@ -851,11 +860,14 @@ async function fetchRoadIntelAndSigns(lat, lng, forceRefresh = false) {
   const cellKey = `${(Math.round(lat * 300) / 300).toFixed(4)},${(Math.round(lng * 300) / 300).toFixed(4)}`;
   const cached = roadIntelCache.get(cellKey);
   if (!forceRefresh && cached && Date.now() - cached.fetchedAt < ROAD_INTEL_TTL_MS) {
-    return cached.data;
+    return {
+      roadIntel: cached.data.roadIntel,
+      roadAlerts: mergeCommunityAlertsNear(lat, lng, cached.data.roadAlerts),
+    };
   }
 
-  // Một truy vấn gộp duy nhất lấy đường gần nhất + camera tốc độ + công trường + trường học + đèn tín hiệu + đường sắt + trạm BOT + rào chắn
-  const query = `[out:json][timeout:5];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service"](around:85,${lat},${lng});node["highway"="speed_camera"](around:4500,${lat},${lng});way["highway"="construction"](around:2500,${lat},${lng});node["highway"="traffic_signals"](around:900,${lat},${lng});node["amenity"="school"](around:850,${lat},${lng});way["amenity"="school"](around:850,${lat},${lng});node["railway"="level_crossing"](around:2500,${lat},${lng});node["barrier"="toll_booth"](around:4500,${lat},${lng});node["barrier"~"block|gate"](around:900,${lat},${lng}););out center 55;`;
+  // Một truy vấn gộp duy nhất lấy đường gần nhất + camera AI/tốc độ + công trường + trường học + đèn tín hiệu + đường sắt + trạm BOT + rào chắn
+  const query = `[out:json][timeout:5];(way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service"](around:85,${lat},${lng});node["highway"="speed_camera"](around:4500,${lat},${lng});node["enforcement"~"maxspeed|traffic_signals"](around:4500,${lat},${lng});way["highway"="construction"](around:2500,${lat},${lng});node["highway"="traffic_signals"](around:900,${lat},${lng});node["amenity"="school"](around:850,${lat},${lng});way["amenity"="school"](around:850,${lat},${lng});node["railway"="level_crossing"](around:2500,${lat},${lng});node["barrier"="toll_booth"](around:4500,${lat},${lng});node["barrier"~"block|gate"](around:900,${lat},${lng}););out center 60;`;
 
   const elements = await queryOverpassResilient(query);
   let bestRoad = null;
@@ -905,6 +917,23 @@ async function fetchRoadIntelAndSigns(lat, lng, forceRefresh = false) {
           _d2: d2,
         });
       }
+      // Cảnh báo đoạn đường cấm xe đạp / xe thô sơ (Biển P.110a)
+      if (
+        tags.highway === 'motorway' ||
+        tags.highway === 'motorway_link' ||
+        tags.bicycle === 'no'
+      ) {
+        rawAlerts.push({
+          id: `nobike-${el.id}`,
+          kind: 'no_bicycle',
+          signCode: 'P.110a',
+          title: tags.name ? `Cấm xe đạp: ${tags.name}` : 'Đoạn đường cấm xe đạp / xe thô sơ',
+          subtitle: 'Đi theo tuyến đường gom hoặc làn đường dành cho xe đạp',
+          lat: Number(elLat),
+          lng: Number(elLng),
+          _d2: d2,
+        });
+      }
       // Nếu đoạn đường gần có gắn biển maxspeed rõ ràng, đánh dấu làm biển P.127
       const explicitSpd = parseMaxSpeedKmh(tags.maxspeed);
       if (explicitSpd && d2 > 0.0000002) {
@@ -923,13 +952,18 @@ async function fetchRoadIntelAndSigns(lat, lng, forceRefresh = false) {
       continue;
     }
 
-    if (tags.highway === 'speed_camera') {
+    if (tags.highway === 'speed_camera' || tags.enforcement === 'maxspeed' || tags.enforcement === 'traffic_signals') {
       const camSpeed = parseMaxSpeedKmh(tags.maxspeed);
+      const isRedLight = tags.enforcement === 'traffic_signals';
       rawAlerts.push({
         id: `cam-${el.id}`,
         kind: 'camera',
         signCode: 'CAM',
-        title: camSpeed ? `Camera bắn tốc độ (${camSpeed} km/h)` : 'Camera phạt nguội / Giám sát',
+        title: isRedLight
+          ? 'Camera AI phạt nguội đèn đỏ'
+          : camSpeed
+            ? `Camera bắn tốc độ (${camSpeed} km/h)`
+            : 'Camera phạt nguội / Giám sát',
         subtitle: tags.name || 'Tuân thủ làn đường, đèn đỏ & tốc độ',
         speedLimitKmh: camSpeed,
         lat: Number(elLat),
@@ -1033,8 +1067,181 @@ async function fetchRoadIntelAndSigns(lat, lng, forceRefresh = false) {
     if (firstKey) roadIntelCache.delete(firstKey);
   }
   roadIntelCache.set(cellKey, { fetchedAt: Date.now(), data: result });
-  return result;
+  return {
+    roadIntel: result.roadIntel,
+    roadAlerts: mergeCommunityAlertsNear(lat, lng, result.roadAlerts),
+  };
 }
+
+// ============================================================================
+// Hệ thống Báo cáo Giao thông Cộng đồng Thời gian thực (Camera, Biển tốc độ, Ngập úng, Ùn tắc, Công trường)
+// ============================================================================
+const COMMUNITY_REPORT_SPECS = {
+  camera: {
+    signCode: 'CAM',
+    defaultTitle: 'Camera phạt nguội (Cộng đồng)',
+    defaultSubtitle: 'Tài xế vừa cập nhật điểm camera giám sát',
+    ttlMs: 7 * 24 * 60 * 60 * 1000,
+  },
+  speed_sign: {
+    signCode: 'P.127',
+    defaultTitle: 'Biển giới hạn tốc độ mới',
+    defaultSubtitle: 'Cập nhật tốc độ thực tế trên tuyến đường',
+    ttlMs: 7 * 24 * 60 * 60 * 1000,
+  },
+  flood: {
+    signCode: 'W.222',
+    defaultTitle: 'Điểm ngập úng / Đường trơn',
+    defaultSubtitle: 'Tránh đi sâu vào vùng ngập, giảm tốc độ',
+    ttlMs: 3 * 60 * 60 * 1000,
+  },
+  traffic_jam: {
+    signCode: 'TẮC',
+    defaultTitle: 'Ùn tắc giao thông cục bộ',
+    defaultSubtitle: 'Lưu thông chậm — cân nhắc đổi hướng tránh kẹt xe',
+    ttlMs: 2 * 60 * 60 * 1000,
+  },
+  construction: {
+    signCode: 'W.227',
+    defaultTitle: 'Công trường / Rào chắn mới',
+    defaultSubtitle: 'Đoạn đường đang thi công hoặc phân luồng tạm',
+    ttlMs: 24 * 60 * 60 * 1000,
+  },
+};
+
+const communityReports = [];
+
+function pruneExpiredReports() {
+  const now = Date.now();
+  for (let i = communityReports.length - 1; i >= 0; i--) {
+    if (communityReports[i].expiresAt <= now) {
+      communityReports.splice(i, 1);
+    }
+  }
+}
+
+function mergeCommunityAlertsNear(lat, lng, baseAlerts) {
+  pruneExpiredReports();
+  const radiusDegSq = 0.055 * 0.055; // ~6 km quanh vị trí hiện tại
+  const nearby = communityReports
+    .filter((r) => distSqApprox(lat, lng, r.lat, r.lng) <= radiusDegSq)
+    .map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      signCode: r.signCode,
+      title: r.title,
+      subtitle: `${r.subtitle} • ${r.confirmations} xác nhận`,
+      speedLimitKmh: r.speedLimitKmh ?? null,
+      lat: r.lat,
+      lng: r.lng,
+      isCommunity: true,
+      reportedAt: r.reportedAt,
+      confirmations: r.confirmations,
+    }));
+  if (nearby.length === 0) return baseAlerts;
+  const merged = [...nearby, ...baseAlerts];
+  return merged.slice(0, 28);
+}
+
+app.get('/api/community-reports', (req, res) => {
+  pruneExpiredReports();
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    const filtered = communityReports.filter((r) => distSqApprox(lat, lng, r.lat, r.lng) <= 0.1 * 0.1);
+    return res.status(200).json({ reports: filtered, totalActive: communityReports.length });
+  }
+  return res.status(200).json({ reports: communityReports.slice(0, 50), totalActive: communityReports.length });
+});
+
+app.post('/api/community-reports', (req, res) => {
+  pruneExpiredReports();
+  const kind = typeof req.body?.kind === 'string' ? req.body.kind : '';
+  const spec = COMMUNITY_REPORT_SPECS[kind];
+  const coord = toLatLng(req.body);
+  if (!spec || !coord) {
+    return res.status(400).json({ error: 'Loại báo cáo hoặc tọa độ không hợp lệ.' });
+  }
+
+  const rawSpeed = Number(req.body?.speedLimitKmh);
+  const speedLimitKmh =
+    Number.isFinite(rawSpeed) && rawSpeed >= 20 && rawSpeed <= 120 ? Math.round(rawSpeed) : null;
+  const customNote =
+    typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 90) : '';
+  const now = Date.now();
+
+  // Gộp trùng trong bán kính ~85m để tăng độ tin cậy xác nhận
+  const existing = communityReports.find(
+    (r) => r.kind === kind && distSqApprox(r.lat, r.lng, coord.latitude, coord.longitude) < 0.0000007
+  );
+  if (existing) {
+    existing.confirmations += 1;
+    existing.expiresAt = now + spec.ttlMs;
+    existing.reportedAt = new Date(now).toISOString();
+    if (speedLimitKmh) {
+      existing.speedLimitKmh = speedLimitKmh;
+      existing.title = `Biển giới hạn ${speedLimitKmh} km/h (Cộng đồng)`;
+    }
+    return res.status(200).json({ report: existing, merged: true });
+  }
+
+  const title =
+    kind === 'speed_sign' && speedLimitKmh
+      ? `Biển giới hạn ${speedLimitKmh} km/h (Cộng đồng)`
+      : customNote || spec.defaultTitle;
+
+  const entry = {
+    id: `comm-${kind}-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    kind,
+    signCode: spec.signCode,
+    title,
+    subtitle: customNote && kind !== 'speed_sign' ? customNote : spec.defaultSubtitle,
+    speedLimitKmh,
+    lat: coord.latitude,
+    lng: coord.longitude,
+    confirmations: 1,
+    reportedAt: new Date(now).toISOString(),
+    expiresAt: now + spec.ttlMs,
+  };
+  communityReports.unshift(entry);
+  if (communityReports.length > 250) communityReports.length = 250;
+  return res.status(201).json({ report: entry, merged: false });
+});
+
+// Quét nhanh toàn tuyến đường sắp đi: tổng hợp camera, trạm BOT, điểm cấm xe máy/xe đạp, công trường & báo cáo cộng đồng
+app.post('/api/route-intel', async (req, res) => {
+  const rawPoints = Array.isArray(req.body?.points) ? req.body.points : [];
+  const validPts = rawPoints
+    .map((p) => toLatLng(p))
+    .filter(Boolean)
+    .slice(0, 4);
+  if (validPts.length === 0) {
+    return res.status(400).json({ error: 'Thiếu tọa độ tuyến đường cần quét.' });
+  }
+
+  const snapshots = await Promise.all(
+    validPts.map((pt) => fetchRoadIntelAndSigns(pt.latitude, pt.longitude, false).catch(() => null))
+  );
+  const byId = new Map();
+  for (const snap of snapshots) {
+    if (!snap?.roadAlerts) continue;
+    for (const alert of snap.roadAlerts) {
+      if (!byId.has(alert.id)) byId.set(alert.id, alert);
+    }
+  }
+  const alerts = Array.from(byId.values());
+  const summary = {
+    totalAlerts: alerts.length,
+    cameras: alerts.filter((a) => a.kind === 'camera').length,
+    tolls: alerts.filter((a) => a.kind === 'toll').length,
+    noMotorbike: alerts.filter((a) => a.kind === 'no_motorbike').length,
+    noBicycle: alerts.filter((a) => a.kind === 'no_bicycle').length,
+    hazards: alerts.filter((a) => ['construction', 'flood', 'traffic_jam', 'railway'].includes(a.kind)).length,
+    communityCount: alerts.filter((a) => a.isCommunity).length,
+    scannedAt: new Date().toISOString(),
+  };
+  return res.status(200).json({ summary, alerts: alerts.slice(0, 30) });
+});
 
 // Bộ đệm thời tiết mặt đường cho Apple Watch (10 phút theo ô 5km, miễn phí 100% qua Open-Meteo)
 const MOTO_WEATHER_TTL_MS = 10 * 60 * 1000;
@@ -1091,6 +1298,7 @@ app.get('/api/road-intel', async (req, res) => {
     roadIntel: data.roadIntel || inferFallbackRoadIntel(''),
     roadAlerts: data.roadAlerts,
     weather,
+    updatedAt: new Date().toISOString(),
   });
 });
 

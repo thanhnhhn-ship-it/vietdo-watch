@@ -24,12 +24,14 @@ import {
   Footprints,
   Watch,
   Radio,
+  Megaphone,
 } from 'lucide-react';
 import { GoogleMapCanvas } from './components/GoogleMapCanvas';
 import { Viet3DMapCanvas } from './components/Viet3DMapCanvas';
 import { SettingsModal } from './components/SettingsModal';
 import { Watch3DModal } from './components/Watch3DModal';
 import { CockpitHudModal } from './components/CockpitHudModal';
+import { CommunityReportModal } from './components/CommunityReportModal';
 import {
   DongSonCrestSvg,
   SpeedAndSignsHud,
@@ -53,6 +55,7 @@ import {
   type PlaceItem,
   type RoadAlertItem,
   type RoadSpeedIntel,
+  type RouteCorridorSummary,
   type RouteStepItem,
   type TravelMode,
 } from './types';
@@ -127,6 +130,7 @@ export function App() {
   const [liveSync, setLiveSync] = useState<LiveSyncSnapshot | null>(null);
   const [roadIntel, setRoadIntel] = useState<RoadSpeedIntel | null>(null);
   const [roadAlerts, setRoadAlerts] = useState<RoadAlertItem[]>([]);
+  const [routeCorridor, setRouteCorridor] = useState<RouteCorridorSummary | null>(null);
   const [isSyncingLive, setIsSyncingLive] = useState<boolean>(false);
   const lastRoadIntelCoordRef = useRef<LatLng | null>(null);
 
@@ -150,6 +154,7 @@ export function App() {
   const [showLayers, setShowLayers] = useState(false);
   const [showWatch3D, setShowWatch3D] = useState(false);
   const [showCockpitHud, setShowCockpitHud] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
 
   // Live navigation state
   const [isNavigating, setIsNavigating] = useState(false);
@@ -203,12 +208,13 @@ export function App() {
   const effectiveSpeedLimitKmh =
     travelMode === 'motorbike'
       ? (roadIntel?.motorbikeLimitKmh ?? 50)
-      : travelMode === 'walking'
+      : travelMode === 'walking' || travelMode === 'bicycle'
         ? 0
         : (roadIntel?.carLimitKmh ?? 50);
-  const isMotoOnExpressway = travelMode === 'motorbike' && Boolean(roadIntel?.isExpressway);
+  const isMotoOnExpressway =
+    (travelMode === 'motorbike' || travelMode === 'bicycle') && Boolean(roadIntel?.isExpressway);
   const isOverspeed =
-    travelMode !== 'walking' &&
+    (travelMode === 'motorbike' || travelMode === 'car') &&
     effectiveSpeedLimitKmh > 0 &&
     activeSpeedKmh > effectiveSpeedLimitKmh + Math.max(0, settings.speedToleranceKmh);
 
@@ -220,7 +226,13 @@ export function App() {
     if (now - lastSpeedAlertVoiceRef.current < 12000) return;
     lastSpeedAlertVoiceRef.current = now;
     if (isMotoOnExpressway) {
-      speakGuidance('Chú ý! Đường cao tốc cấm xe máy, vui lòng chuyển sang tuyến đường khác.', settings, true);
+      speakGuidance(
+        travelMode === 'bicycle'
+          ? 'Chú ý! Đoạn đường cấm xe đạp và xe thô sơ, vui lòng đi đường gom an toàn.'
+          : 'Chú ý! Đường cao tốc cấm xe máy, vui lòng chuyển sang tuyến đường khác.',
+        settings,
+        true
+      );
     } else {
       speakGuidance(
         `Cảnh báo! Bạn đang đi ${Math.round(activeSpeedKmh)} ki-lô-mét trên giờ, vượt giới hạn ${effectiveSpeedLimitKmh}. Vui lòng giảm tốc độ.`,
@@ -228,20 +240,23 @@ export function App() {
         true
       );
     }
-  }, [isOverspeed, isMotoOnExpressway, activeSpeedKmh, effectiveSpeedLimitKmh]);
+  }, [isOverspeed, isMotoOnExpressway, activeSpeedKmh, effectiveSpeedLimitKmh, travelMode]);
 
   const nearbySigns = useMemo<NearbySignDisplay[]>(() => {
     const refCoord = userLocation ?? center;
     const priorityWeight: Record<RoadAlertItem['kind'], number> = {
-      no_motorbike: 0.45,
-      camera: 0.55,
-      speed_sign: 0.65,
+      no_motorbike: travelMode === 'motorbike' ? 0.35 : 1.4,
+      no_bicycle: travelMode === 'bicycle' ? 0.35 : 1.6,
+      camera: travelMode === 'car' || travelMode === 'motorbike' ? 0.5 : 1.5,
+      flood: 0.52,
+      traffic_jam: travelMode === 'walking' ? 1.5 : 0.58,
+      speed_sign: travelMode === 'car' || travelMode === 'motorbike' ? 0.65 : 1.6,
       construction: 0.72,
       railway: 0.75,
       school_zone: 0.8,
-      toll: 0.85,
+      toll: travelMode === 'car' ? 0.6 : 1.5,
       barrier: 0.9,
-      traffic_light: 1.15,
+      traffic_light: travelMode === 'walking' ? 0.65 : 1.15,
     };
     return roadAlerts
       .map((alert) => ({
@@ -251,7 +266,7 @@ export function App() {
       .filter((x) => x.distanceMeters <= 3500)
       .sort((a, b) => a.distanceMeters * priorityWeight[a.alert.kind] - b.distanceMeters * priorityWeight[b.alert.kind])
       .slice(0, 4);
-  }, [roadAlerts, userLocation?.lat, userLocation?.lng, center.lat, center.lng]);
+  }, [roadAlerts, userLocation?.lat, userLocation?.lng, center.lat, center.lng, travelMode]);
 
   function triggerOverspeedSimulation() {
     if (simTimerRef.current) {
@@ -699,12 +714,55 @@ export function App() {
     }
   }
 
+  async function scanRouteCorridor(polyline: LatLng[]) {
+    if (polyline.length < 2) {
+      setRouteCorridor(null);
+      return;
+    }
+    const sampleIdxs = [
+      0,
+      Math.floor(polyline.length * 0.33),
+      Math.floor(polyline.length * 0.66),
+      polyline.length - 1,
+    ];
+    const pts = Array.from(new Set(sampleIdxs)).map((i) => polyline[i]);
+    try {
+      const resp = await fetch('/api/route-intel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ points: pts }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data?.summary) {
+        setRouteCorridor(data.summary as RouteCorridorSummary);
+        if (Array.isArray(data.alerts) && data.alerts.length > 0) {
+          setRoadAlerts((prev) => {
+            const byId = new Map<string, RoadAlertItem>();
+            for (const a of data.alerts as RoadAlertItem[]) byId.set(a.id, a);
+            for (const a of prev) if (!byId.has(a.id)) byId.set(a.id, a);
+            return Array.from(byId.values()).slice(0, 32);
+          });
+        }
+      }
+    } catch {
+      // Giữ trạng thái hiện tại
+    }
+  }
+
   async function computeRoute(destination: PlaceItem, mode: TravelMode, overrideOrigin?: LatLng) {
     setIsRouting(true);
+    setRouteCorridor(null);
     const origin = overrideOrigin ?? userLocation ?? DEFAULT_CENTER;
 
     try {
-      const costing = mode === 'motorbike' ? 'motor_scooter' : mode === 'car' ? 'auto' : 'pedestrian';
+      const costing =
+        mode === 'motorbike'
+          ? 'motor_scooter'
+          : mode === 'car'
+            ? 'auto'
+            : mode === 'bicycle'
+              ? 'bicycle'
+              : 'pedestrian';
       const resp = await fetch('/api/valhalla-route', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -750,6 +808,7 @@ export function App() {
           providerName: 'Valhalla VN',
           hasBetaModeWarning: false,
         });
+        void scanRouteCorridor(polyline);
         return;
       }
 
@@ -784,26 +843,30 @@ export function App() {
           providerName: 'OSRM Xuyên Việt',
           hasBetaModeWarning: false,
         });
+        void scanRouteCorridor(polyline);
         return;
       }
 
       throw new Error('Route fallback');
     } catch {
       const dist = haversineMeters(origin, { lat: destination.lat, lng: destination.lng });
+      const speedDivisor = mode === 'walking' ? 1.35 : mode === 'bicycle' ? 4.7 : 8;
+      const fbPoly = [origin, { lat: destination.lat, lng: destination.lng }];
       setActiveRoute({
         id: `fb-${Date.now()}`,
         destination,
         mode,
         totalDistanceMeters: dist,
-        totalDurationSeconds: Math.max(60, dist / 8),
-        polyline: [origin, { lat: destination.lat, lng: destination.lng }],
+        totalDurationSeconds: Math.max(60, dist / speedDivisor),
+        polyline: fbPoly,
         steps: [
-          { id: 'fb-0', instruction: `Đi thẳng theo hướng tới ${destination.name}`, distanceMeters: dist, durationSeconds: Math.max(60, dist / 8), maneuver: 'DEPART', lat: origin.lat, lng: origin.lng },
+          { id: 'fb-0', instruction: `Đi thẳng theo hướng tới ${destination.name}`, distanceMeters: dist, durationSeconds: Math.max(60, dist / speedDivisor), maneuver: 'DEPART', lat: origin.lat, lng: origin.lng },
           { id: 'fb-1', instruction: `Bạn đã đến ${destination.name}`, distanceMeters: 0, durationSeconds: 0, maneuver: 'ARRIVE', lat: destination.lat, lng: destination.lng },
         ],
         providerName: 'Định tuyến ngoại tuyến',
         hasBetaModeWarning: false,
       });
+      void scanRouteCorridor(fbPoly);
     } finally {
       setIsRouting(false);
     }
@@ -910,11 +973,16 @@ export function App() {
           : 'Đường phố';
 
   const cycleTravelMode = () => {
-    const next: TravelMode =
-      travelMode === 'motorbike' ? 'car' : travelMode === 'car' ? 'walking' : 'motorbike';
+    const order: TravelMode[] = ['motorbike', 'car', 'bicycle', 'walking'];
+    const next = order[(order.indexOf(travelMode) + 1) % order.length];
     setTravelMode(next);
-    const label = next === 'motorbike' ? 'Xe máy' : next === 'car' ? 'Ô tô' : 'Đi bộ';
-    showToast(`Chế độ di chuyển: ${label}`);
+    const labelMap: Record<TravelMode, string> = {
+      motorbike: 'Xe máy',
+      car: 'Ô tô',
+      bicycle: 'Xe đạp',
+      walking: 'Đi bộ',
+    };
+    showToast(`Chế độ di chuyển: ${labelMap[next]}`);
     if (selectedPlace) {
       void computeRoute(selectedPlace, next);
     }
@@ -1215,6 +1283,15 @@ export function App() {
               >
                 <Radio size={18} />
               </button>
+              <button
+                type="button"
+                className="fab-btn vn-report-rail-btn"
+                onClick={() => setShowReportModal(true)}
+                aria-label="Báo cáo camera, biển tốc độ, ngập úng hoặc ùn tắc"
+                title="Báo cáo giao thông thời gian thực (Camera, P.127, Ngập, Tắc)"
+              >
+                <Megaphone size={17} />
+              </button>
               <div className="fab-group">
                 <button className="fab-half" onClick={() => moveCamera(center, Math.min(zoom + 1, 18.5))} aria-label="Phóng to">
                   <Plus size={18} />
@@ -1296,16 +1373,24 @@ export function App() {
                 className="vn-dock-action"
                 onClick={cycleTravelMode}
                 aria-label="Đổi phương tiện di chuyển"
-                title="Đổi chế độ Xe máy / Ô tô / Đi bộ"
+                title="Đổi chế độ Xe máy / Ô tô / Xe đạp / Đi bộ"
               >
-                {travelMode === 'motorbike' ? (
-                  <Bike size={18} />
-                ) : travelMode === 'car' ? (
+                {travelMode === 'car' ? (
                   <Car size={18} />
-                ) : (
+                ) : travelMode === 'walking' ? (
                   <Footprints size={18} />
+                ) : (
+                  <Bike size={18} />
                 )}
-                <span>{travelMode === 'motorbike' ? 'Xe máy' : travelMode === 'car' ? 'Ô tô' : 'Đi bộ'}</span>
+                <span>
+                  {travelMode === 'motorbike'
+                    ? 'Xe máy'
+                    : travelMode === 'car'
+                      ? 'Ô tô'
+                      : travelMode === 'bicycle'
+                        ? 'Xe đạp'
+                        : 'Đi bộ'}
+                </span>
               </button>
 
               <button
@@ -1483,11 +1568,12 @@ export function App() {
                 </button>
               </div>
 
-              <div className="mode-segmented">
+              <div className="mode-segmented mode-segmented-4">
                 {(
                   [
                     { id: 'motorbike', label: 'Xe máy' },
                     { id: 'car', label: 'Ô tô' },
+                    { id: 'bicycle', label: 'Xe đạp' },
                     { id: 'walking', label: 'Đi bộ' },
                   ] as const
                 ).map((m) => (
@@ -1505,13 +1591,55 @@ export function App() {
               </div>
 
               {isRouting ? (
-                <div className="routing-loading">Đang tính lộ trình thông minh...</div>
+                <div className="routing-loading">Đang tính lộ trình thông minh &amp; quét cảnh báo tuyến...</div>
               ) : activeRoute ? (
-                <div className="route-summary-row">
-                  <span className="route-eta">{formatDuration(activeRoute.totalDurationSeconds)}</span>
-                  <span className="route-dist">({formatDistance(activeRoute.totalDistanceMeters, settings.distanceUnit)})</span>
-                  <span className="route-provider">{activeRoute.providerName}</span>
-                </div>
+                <>
+                  <div className="route-summary-row">
+                    <span className="route-eta">{formatDuration(activeRoute.totalDurationSeconds)}</span>
+                    <span className="route-dist">({formatDistance(activeRoute.totalDistanceMeters, settings.distanceUnit)})</span>
+                    <span className="route-provider">{activeRoute.providerName}</span>
+                  </div>
+                  <div className="route-corridor-pills">
+                    {travelMode === 'walking' ? (
+                      <>
+                        <span className="corridor-pill safe">
+                          👣 ~{Math.round(activeRoute.totalDistanceMeters * 1.32).toLocaleString('vi-VN')} bước
+                        </span>
+                        <span className="corridor-pill safe">
+                          🔥 ~{Math.max(5, Math.round((activeRoute.totalDistanceMeters / 1000) * 58))} kcal
+                        </span>
+                      </>
+                    ) : travelMode === 'bicycle' ? (
+                      <>
+                        <span className="corridor-pill safe">
+                          🔥 ~{Math.max(10, Math.round((activeRoute.totalDistanceMeters / 1000) * 34))} kcal
+                        </span>
+                        {routeCorridor && routeCorridor.noBicycle > 0 && (
+                          <span className="corridor-pill warn">⛔ {routeCorridor.noBicycle} đoạn cấm xe đạp</span>
+                        )}
+                      </>
+                    ) : null}
+                    {routeCorridor && (travelMode === 'car' || travelMode === 'motorbike') && (
+                      <>
+                        <span className={`corridor-pill ${routeCorridor.cameras > 0 ? 'warn' : 'safe'}`}>
+                          📷 {routeCorridor.cameras} camera
+                        </span>
+                        {travelMode === 'car' && routeCorridor.tolls > 0 && (
+                          <span className="corridor-pill info">🛣️ {routeCorridor.tolls} trạm BOT</span>
+                        )}
+                        {travelMode === 'motorbike' && routeCorridor.noMotorbike > 0 && (
+                          <span className="corridor-pill danger">⛔ {routeCorridor.noMotorbike} P.104 cấm xe máy</span>
+                        )}
+                      </>
+                    )}
+                    {routeCorridor && routeCorridor.hazards > 0 && (
+                      <span className="corridor-pill warn">🚧 {routeCorridor.hazards} sự cố/công trường</span>
+                    )}
+                    {routeCorridor && routeCorridor.communityCount > 0 && (
+                      <span className="corridor-pill info">⚡ {routeCorridor.communityCount} báo cáo trực tiếp</span>
+                    )}
+                  </div>
+                </>
               ) : null}
 
               <div className="place-actions">
@@ -1520,7 +1648,7 @@ export function App() {
                 </button>
                 <a
                   className="btn-open-gmaps"
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPlace.lat},${selectedPlace.lng}&travelmode=${travelMode === 'walking' ? 'walking' : 'driving'}`}
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPlace.lat},${selectedPlace.lng}&travelmode=${travelMode === 'walking' ? 'walking' : travelMode === 'bicycle' ? 'bicycling' : 'driving'}`}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -1562,6 +1690,18 @@ export function App() {
       )}
 
       {toast && <div className="toast-pill">{toast}</div>}
+
+      {showReportModal && (
+        <CommunityReportModal
+          location={userLocation ?? center}
+          roadName={roadIntel?.roadName || liveSync?.currentAddress}
+          onSubmitted={(newAlert) => {
+            setRoadAlerts((prev) => [newAlert, ...prev.filter((a) => a.id !== newAlert.id)].slice(0, 32));
+            showToast(`Đã cập nhật ${newAlert.signCode}: ${newAlert.title}`);
+          }}
+          onClose={() => setShowReportModal(false)}
+        />
+      )}
 
       {showSettings && (
         <SettingsModal

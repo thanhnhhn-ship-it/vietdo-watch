@@ -59,11 +59,12 @@ struct ActiveNavigationView: View {
     }
 
     private var isOverspeed: Bool {
-        currentRoute.mode != .walking && Int(locationManager.speedKmh.rounded()) > activeSpeedLimit + 3
+        (currentRoute.mode == .car || currentRoute.mode == .motorbike) &&
+        Int(locationManager.speedKmh.rounded()) > activeSpeedLimit + 3
     }
 
     private var isMotorbikeForbidden: Bool {
-        currentRoute.mode == .motorbike && roadIntelService.isMotorbikeForbiddenHere
+        (currentRoute.mode == .motorbike || currentRoute.mode == .bicycle) && roadIntelService.isMotorbikeForbiddenHere
     }
 
     /// Đổi màu mũi tên theo độ gấp khoảng cách: >250m Xanh ngọc • 80–250m Vàng Đông Sơn • <80m Đỏ Son
@@ -78,7 +79,7 @@ struct ActiveNavigationView: View {
     }
 
     private var shouldShowTurnSignalCue: Bool {
-        guard distanceToNextTurnMeters <= 140 else { return false }
+        guard (currentRoute.mode == .motorbike || currentRoute.mode == .car), distanceToNextTurnMeters <= 140 else { return false }
         switch activeStep.maneuver {
         case .turnLeft, .slightLeft, .sharpLeft, .turnRight, .slightRight, .sharpRight, .uTurn:
             return true
@@ -90,19 +91,24 @@ struct ActiveNavigationView: View {
     private var motoLaneHint: String {
         switch activeStep.maneuver {
         case .turnLeft, .sharpLeft, .uTurn:
-            return "Áp sát làn trái • Bật xi-nhan trái"
+            return currentRoute.mode == .walking ? "Rẽ trái qua vạch sang đường" : "Áp sát làn trái • Bật xi-nhan trái"
         case .slightLeft:
             return "Giữ phía trái nhánh đường"
         case .turnRight, .sharpRight:
-            return "Giữ làn xe máy bên phải • Xi-nhan phải"
+            return currentRoute.mode == .car ? "Chuyển làn phải • Xi-nhan phải" : "Giữ làn phải • Rẽ phải an toàn"
         case .slightRight:
-            return "Đi chếch phải làn xe máy"
+            return "Đi chếch phải theo làn đường"
         case .roundabout:
             return "Vòng xuyến • Giảm tốc nhường xe bên trái"
         case .arrive:
             return "Sắp tới đích • Giảm tốc tấp lề phải"
         default:
-            return currentRoute.mode == .motorbike ? "Đi thẳng làn xe máy bên phải" : "Giữ đúng làn đường"
+            switch currentRoute.mode {
+            case .motorbike: return "Đi thẳng làn xe máy bên phải"
+            case .car: return "Giữ đúng làn ô tô • Đủ khoảng cách"
+            case .bicycle: return "Đi sát lề phải / làn xe đạp"
+            case .walking: return "Đi trên vỉa hè & vạch sang đường"
+            }
         }
     }
 

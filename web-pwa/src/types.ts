@@ -1,6 +1,6 @@
 export type MapEngineMode = 'osm_voyager' | 'osm_dark' | 'satellite' | 'topo' | 'google_maps';
 export type GoogleMapStyleType = 'roadmap' | 'satellite' | 'hybrid' | 'terrain';
-export type TravelMode = 'motorbike' | 'car' | 'walking';
+export type TravelMode = 'motorbike' | 'car' | 'bicycle' | 'walking';
 export type RoutingProvider = 'auto_smart' | 'google_routes' | 'valhalla_vn';
 export type DistanceUnit = 'metric' | 'imperial';
 export type VoiceLanguage = 'vi-VN' | 'en-US';
@@ -25,6 +25,9 @@ export type RoadAlertKind =
   | 'camera'
   | 'speed_sign'
   | 'no_motorbike'
+  | 'no_bicycle'
+  | 'flood'
+  | 'traffic_jam'
   | 'construction'
   | 'school_zone'
   | 'traffic_light'
@@ -41,6 +44,20 @@ export interface RoadAlertItem {
   speedLimitKmh?: number | null;
   lat: number;
   lng: number;
+  isCommunity?: boolean;
+  confirmations?: number;
+  reportedAt?: string;
+}
+
+export interface RouteCorridorSummary {
+  totalAlerts: number;
+  cameras: number;
+  tolls: number;
+  noMotorbike: number;
+  noBicycle: number;
+  hazards: number;
+  communityCount: number;
+  scannedAt: string;
 }
 
 export interface RoadSpeedIntel {

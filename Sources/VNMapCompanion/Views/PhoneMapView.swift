@@ -1469,11 +1469,19 @@ struct PhoneMapView: View {
             switch selectedMode {
             case .motorbike: return "two-wheeler"
             case .car: return "driving"
+            case .bicycle: return "bicycling"
             case .walking: return "walking"
             }
         }()
+        let webMode: String = {
+            switch selectedMode {
+            case .walking: return "walking"
+            case .bicycle: return "bicycling"
+            default: return "driving"
+            }
+        }()
         let appURLString = "comgooglemaps://?daddr=\(place.latitude),\(place.longitude)&directionsmode=\(modeParam)"
-        let webURLString = "https://www.google.com/maps/dir/?api=1&destination=\(place.latitude),\(place.longitude)&travelmode=\(selectedMode == .walking ? "walking" : "driving")"
+        let webURLString = "https://www.google.com/maps/dir/?api=1&destination=\(place.latitude),\(place.longitude)&travelmode=\(webMode)"
         if let appURL = URL(string: appURLString), UIApplication.shared.canOpenURL(appURL) {
             UIApplication.shared.open(appURL)
         } else if let webURL = URL(string: webURLString) {

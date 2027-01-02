@@ -75,13 +75,13 @@ public final class WatchRoadIntelService: ObservableObject {
     }
 
     public func effectiveSpeedLimit(for mode: TravelMode) -> Int {
-        guard let intel = roadIntel else { return 50 }
+        guard let intel = roadIntel else { return mode == .walking || mode == .bicycle ? 0 : 50 }
         switch mode {
         case .motorbike:
             return intel.isExpressway ? 0 : max(20, intel.motorbikeLimitKmh)
         case .car:
             return max(20, intel.carLimitKmh)
-        case .walking:
+        case .bicycle, .walking:
             return 0
         }
     }
@@ -98,9 +98,9 @@ public final class WatchRoadIntelService: ObservableObject {
         return best
     }
 
-    /// Ưu tiên cảnh báo nguy hiểm cao cho người đi xe máy: Cấm xe máy (P.104), Camera AI phạt nguội, Công trường, Đường sắt.
+    /// Ưu tiên cảnh báo nguy hiểm cao theo phương tiện: Cấm xe máy/xe đạp (P.104/P.110a), Camera AI, Ngập úng, Ùn tắc, Công trường, Đường sắt.
     public func priorityMotoAlert(from coord: CLLocationCoordinate2D, maxMeters: Double = 500) -> (alert: WatchRoadAlert, distance: Double)? {
-        let priorityKinds: Set<String> = ["no_motorbike", "camera", "railway", "construction", "school_zone"]
+        let priorityKinds: Set<String> = ["no_motorbike", "no_bicycle", "camera", "flood", "traffic_jam", "railway", "construction", "school_zone"]
         var best: (WatchRoadAlert, Double)?
         for alert in roadAlerts where priorityKinds.contains(alert.kind) {
             let d = WebMercator.distanceMeters(from: coord, to: alert.coordinate)

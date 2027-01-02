@@ -31,6 +31,7 @@ public enum MapTheme: String, CaseIterable, Codable, Identifiable {
 public enum TravelMode: String, CaseIterable, Codable, Identifiable {
     case motorbike = "motor_scooter"
     case car = "auto"
+    case bicycle = "bicycle"
     case walking = "pedestrian"
 
     public var id: String { rawValue }
@@ -39,6 +40,7 @@ public enum TravelMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .motorbike: return "Xe máy"
         case .car: return "Ô tô"
+        case .bicycle: return "Xe đạp"
         case .walking: return "Đi bộ"
         }
     }
@@ -47,6 +49,7 @@ public enum TravelMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .motorbike: return "scooter"
         case .car: return "car.fill"
+        case .bicycle: return "bicycle"
         case .walking: return "figure.walk"
         }
     }
@@ -55,6 +58,7 @@ public enum TravelMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .motorbike: return "Tránh cao tốc, cho phép đi ngõ"
         case .car: return "Tránh hẻm hẹp, ưu tiên trục chính"
+        case .bicycle: return "Ưu tiên đường bằng, tránh cao tốc"
         case .walking: return "Lối đi bộ, cầu vượt, công viên"
         }
     }

@@ -45,6 +45,15 @@ public final class ValhallaRouteService {
                 "use_ferry": avoidFerries ? 0.0 : 0.5,
                 "alley_factor": 5.0
             ]
+        case .bicycle:
+            costingOptions["bicycle"] = [
+                "bicycle_type": "Hybrid",
+                "cycling_speed": 17,
+                "use_roads": 0.32,
+                "use_hills": 0.25,
+                "avoid_bad_surfaces": 0.65,
+                "use_ferry": avoidFerries ? 0.0 : 0.5
+            ]
         case .walking:
             costingOptions["pedestrian"] = [
                 "walking_speed": 4.8,
@@ -92,7 +101,13 @@ public final class ValhallaRouteService {
         to destination: VietnamPlace,
         mode: TravelMode
     ) async -> ComputedRoute? {
-        let profile = (mode == .walking) ? "foot" : "driving"
+        let profile: String = {
+            switch mode {
+            case .walking: return "foot"
+            case .bicycle: return "bike"
+            case .car, .motorbike: return "driving"
+            }
+        }()
         let urlStr = "https://router.project-osrm.org/route/v1/\(profile)/\(origin.longitude),\(origin.latitude);\(destination.longitude),\(destination.latitude)?overview=full&geometries=polyline&steps=true"
         guard let url = URL(string: urlStr) else { return nil }
 
@@ -306,6 +321,7 @@ public final class ValhallaRouteService {
             switch mode {
             case .motorbike: return 8.3 // ~30 km/h đô thị VN
             case .car: return 7.5       // ~27 km/h
+            case .bicycle: return 4.7   // ~17 km/h
             case .walking: return 1.35  // ~4.8 km/h
             }
         }()

@@ -433,8 +433,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) => patch('defaultTravelMode', e.target.value as AppSettings['defaultTravelMode'])}
               >
                 <option value="motorbike">Xe máy (Tối ưu ngõ nhỏ VN)</option>
-                <option value="car">Ô tô (Ưu tiên trục chính)</option>
-                <option value="walking">Đi bộ</option>
+                <option value="car">Ô tô (Ưu tiên trục chính, BOT)</option>
+                <option value="bicycle">Xe đạp (Đường bằng, tránh cao tốc)</option>
+                <option value="walking">Đi bộ (Vỉa hè, công viên, đếm bước)</option>
               </select>
             </label>
 
@@ -698,7 +699,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="settings-card">
             <h3>Giới thiệu &amp; Bản quyền</h3>
             <p className="hint-text">
-              <strong>ViệtĐồ 3D v6.5 • Moto HUD</strong> — Bản đồ 3D Sống động iPhone &amp; Apple Watch Xe máy 0.5s, Vệ tinh 2026 &amp; Cảnh báo QCVN 41.
+              <strong>ViệtĐồ 3D v7.0 • Đa Phương Tiện</strong> — Ô tô • Xe máy • Xe đạp • Đi bộ, Vệ tinh 2026 &amp; Cảnh báo QCVN 41 thời gian thực.
               <br />
               Bản quyền tác giả: <strong>Phạm Ngọc Thanh (Agribank)</strong>.
               <br />

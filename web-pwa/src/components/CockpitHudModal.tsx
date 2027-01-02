@@ -102,15 +102,16 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
     };
   }, [isOpen]);
 
-  // Tính toán giới hạn tốc độ và trạng thái cảnh báo
+  // Tính toán giới hạn tốc độ và trạng thái cảnh báo theo đủ 4 phương tiện
   const effectiveLimitKmh =
     travelMode === 'motorbike'
       ? (roadIntel?.motorbikeLimitKmh ?? 50)
-      : travelMode === 'walking'
+      : travelMode === 'walking' || travelMode === 'bicycle'
         ? 0
         : (roadIntel?.carLimitKmh ?? 50);
 
-  const isMotoOnExpressway = travelMode === 'motorbike' && Boolean(roadIntel?.isExpressway);
+  const isMotoOnExpressway =
+    (travelMode === 'motorbike' || travelMode === 'bicycle') && Boolean(roadIntel?.isExpressway);
   const displaySpeed = distanceUnit === 'imperial' ? Math.round(speedKmh * 0.621371) : Math.round(speedKmh);
   const displayLimit =
     effectiveLimitKmh > 0
@@ -123,6 +124,20 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
     effectiveLimitKmh > 0 && speedKmh > effectiveLimitKmh + Math.max(0, toleranceKmh);
   const isNearLimit =
     !isOverspeed && effectiveLimitKmh > 0 && speedKmh >= effectiveLimitKmh - 4 && speedKmh > 5;
+
+  const modeBadgeLabel =
+    travelMode === 'motorbike'
+      ? 'XE MÁY'
+      : travelMode === 'car'
+        ? 'Ô TÔ'
+        : travelMode === 'bicycle'
+          ? 'XE ĐẠP'
+          : 'ĐI BỘ';
+
+  const cycleHudMode = () => {
+    const order: TravelMode[] = ['motorbike', 'car', 'bicycle', 'walking'];
+    onChangeTravelMode(order[(order.indexOf(travelMode) + 1) % order.length]);
+  };
 
   // Dữ liệu trắc địa & la bàn thời gian thực
   const activeCoord = userLocation ?? center;
@@ -156,7 +171,7 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
         <div className="vn-hud-brand">
           <div className="vn-hud-brand-dot live-pulse" />
           <span className="vn-hud-brand-title">VIỆTĐỒ COCKPIT HUD</span>
-          <span className="vn-hud-brand-sub">QCVN 41:2019</span>
+          <span className="vn-hud-brand-sub">v7.0 • QCVN 41</span>
         </div>
 
         <div className="vn-hud-actions">
@@ -171,15 +186,15 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
             <span className="vn-hud-btn-label">{isMirrored ? 'ĐANG CHIẾU KÍNH' : 'CHIẾU KÍNH LÁI'}</span>
           </button>
 
-          {/* Đổi loại xe Xe máy / Ô tô */}
+          {/* Đổi phương tiện: Xe máy / Ô tô / Xe đạp / Đi bộ */}
           <button
             type="button"
             className="vn-hud-btn"
-            onClick={() => onChangeTravelMode(travelMode === 'motorbike' ? 'car' : 'motorbike')}
-            title="Đổi loại phương tiện để cập nhật giới hạn tốc độ chuẩn QCVN 41"
+            onClick={cycleHudMode}
+            title="Đổi loại phương tiện để cập nhật cảnh báo chuẩn QCVN 41"
           >
-            {travelMode === 'motorbike' ? <Bike size={18} /> : <Car size={18} />}
-            <span className="vn-hud-btn-label">{travelMode === 'motorbike' ? 'XE MÁY' : 'Ô TÔ'}</span>
+            {travelMode === 'car' ? <Car size={18} /> : <Bike size={18} />}
+            <span className="vn-hud-btn-label">{modeBadgeLabel}</span>
           </button>
 
           {/* Âm thanh cảnh báo */}
@@ -217,7 +232,7 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
           </div>
         </div>
 
-        {/* Cụm trung tâm: Đồng hồ tốc độ khổng lồ + Biển báo P.127 */}
+        {/* Cụm trung tâm: Đồng hồ tốc độ khổng lồ + Biển báo P.127 / P.104 / P.110a */}
         <div className={`vn-hud-center-cluster ${isOverspeed || isMotoOnExpressway ? 'danger' : isNearLimit ? 'warn' : 'safe'}`}>
           <div className="vn-hud-speedometer">
             <div className="vn-hud-speed-value">{displaySpeed}</div>
@@ -227,14 +242,23 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
           <div className="vn-hud-sign-slot">
             {isMotoOnExpressway ? (
               <div className="vn-hud-sign-card danger">
-                <VietTrafficSignSvg kind="no_motorbike" size={82} />
-                <span className="vn-hud-sign-code">P.104 CẤM XE MÁY</span>
+                <VietTrafficSignSvg kind={travelMode === 'bicycle' ? 'no_bicycle' : 'no_motorbike'} size={82} />
+                <span className="vn-hud-sign-code">
+                  {travelMode === 'bicycle' ? 'P.110a CẤM XE ĐẠP' : 'P.104 CẤM XE MÁY'}
+                </span>
+              </div>
+            ) : displayLimit ? (
+              <div className="vn-hud-sign-card">
+                <VietTrafficSignSvg kind="speed_sign" speedLimit={displayLimit} size={82} />
+                <span className="vn-hud-sign-code">
+                  {roadIntel?.isExplicitTag ? 'BIỂN P.127' : 'QĐ 38/2019'}
+                </span>
               </div>
             ) : (
               <div className="vn-hud-sign-card">
-                <VietTrafficSignSvg kind="speed_sign" speedLimit={displayLimit ?? 50} size={82} />
+                <VietTrafficSignSvg kind="traffic_light" size={76} />
                 <span className="vn-hud-sign-code">
-                  {roadIntel?.isExplicitTag ? 'BIỂN P.127' : 'QĐ 38/2019'}
+                  {travelMode === 'bicycle' ? 'LÀN XE ĐẠP' : 'AN TOÀN ĐI BỘ'}
                 </span>
               </div>
             )}
@@ -244,13 +268,17 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
         {/* Dải trạng thái an toàn tốc độ */}
         <div className={`vn-hud-status-banner ${isOverspeed || isMotoOnExpressway ? 'danger' : isNearLimit ? 'warn' : 'safe'}`}>
           {isMotoOnExpressway ? (
-            <span>⛔ NGUY HIỂM: CAO TỐC CẤM XE MÁY — HÃY RỜI CAO TỐC TẠI NÚT GIAO GẦN NHẤT</span>
+            <span>
+              ⛔ NGUY HIỂM: ĐOẠN ĐƯỜNG CẤM {travelMode === 'bicycle' ? 'XE ĐẠP / XE THÔ SƠ' : 'XE MÁY'} — CHUYỂN HƯỚNG NGAY
+            </span>
           ) : isOverspeed ? (
             <span className="pulse-danger">⚠️ QUÁ TỐC ĐỘ GIỚI HẠN! HÃY GIẢM GA VỀ DƯỚI {displayLimit} {distanceUnit === 'imperial' ? 'MPH' : 'KM/H'}</span>
           ) : isNearLimit ? (
             <span>⚡ CHÚ Ý: ĐANG TIỆM CẬN TỐC ĐỘ TỐI ĐA CHO PHÉP</span>
-          ) : (
+          ) : displayLimit ? (
             <span>✓ TỐC ĐỘ AN TOÀN TRONG PHẠM VI CHO PHÉP ({displayLimit} {distanceUnit === 'imperial' ? 'mph' : 'km/h'})</span>
+          ) : (
+            <span>✓ CHẾ ĐỘ {modeBadgeLabel} — THEO DÕI CẢNH BÁO NGẬP ÚNG, CÔNG TRƯỜNG &amp; ĐÈN TÍN HIỆU</span>
           )}
         </div>
 

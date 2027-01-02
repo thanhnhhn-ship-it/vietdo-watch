@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vietdo-gnav-v67-live-fix';
+const CACHE_NAME = 'vietdo-gnav-v70-multimodal';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-1024.png'];
 
 self.addEventListener('install', (event) => {

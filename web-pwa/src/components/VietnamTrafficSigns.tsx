@@ -130,6 +130,43 @@ export const VietTrafficSignSvg: React.FC<{
     );
   }
 
+  if (kind === 'no_bicycle') {
+    // Biển P.110a - Cấm xe đạp / xe thô sơ
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <circle cx="20" cy="20" r="18.5" fill="#FFFFFF" stroke="#D91E18" strokeWidth="3.8" />
+        <circle cx="13" cy="25" r="3.6" stroke="#111827" strokeWidth="2" />
+        <circle cx="27" cy="25" r="3.6" stroke="#111827" strokeWidth="2" />
+        <path d="M13 25L18.5 17.5H23L27 25M18.5 17.5L21 25" stroke="#111827" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <line x1="9" y1="9" x2="31" y2="31" stroke="#D91E18" strokeWidth="3.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (kind === 'flood') {
+    // Biển W.222 - Đường trơn / Ngập úng
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <path d="M20 3.5L37 34.5H3L20 3.5Z" fill="#38BDF8" stroke="#0369A1" strokeWidth="3.2" strokeLinejoin="round" />
+        <path d="M10 26C12.5 23.5 15 23.5 17.5 26C20 28.5 22.5 28.5 25 26C27 24 28.5 24 30 26" stroke="#082F49" strokeWidth="2.6" strokeLinecap="round" />
+        <path d="M13 20.5C15 18.5 17 18.5 19 20.5C21 22.5 23 22.5 25 20.5" stroke="#082F49" strokeWidth="2.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (kind === 'traffic_jam') {
+    // Cảnh báo Ùn tắc giao thông cục bộ
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="36" height="36" rx="8" fill="#B91C1C" stroke="#FDE047" strokeWidth="2.2" />
+        <text x="20" y="18" textAnchor="middle" fill="#FDE047" fontSize="10" fontWeight="900">
+          TẮC
+        </text>
+        <path d="M9 27H31M12 23H28" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
   if (kind === 'school_zone') {
     // Biển W.225 - Chú ý trẻ em / Trường học
     return (
@@ -163,7 +200,7 @@ export const VietTrafficSignSvg: React.FC<{
   );
 };
 
-/** Tạo HTML SVG nhỏ gọn cho marker biển báo QCVN 41 trực tiếp trên bản đồ Leaflet */
+/** Tạo HTML SVG nhỏ gọn cho marker biển báo QCVN 41 trực tiếp trên bản đồ */
 export function getTrafficSignMarkerHtml(alert: RoadAlertItem): string {
   switch (alert.kind) {
     case 'speed_sign': {
@@ -172,6 +209,14 @@ export function getTrafficSignMarkerHtml(alert: RoadAlertItem): string {
     }
     case 'camera':
       return `<div class="vn-map-sign sign-cam" title="${alert.title}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="12" height="10" rx="2" fill="#fff"/><path d="M15 10l6-3v10l-6-3v-4z" fill="#fde047"/></svg></div>`;
+    case 'no_motorbike':
+      return `<div class="vn-map-sign sign-p127" title="${alert.title}"><span style="font-size:8px;color:#b91c1c">P104</span></div>`;
+    case 'no_bicycle':
+      return `<div class="vn-map-sign sign-p127" title="${alert.title}"><span style="font-size:8px;color:#b91c1c">P110</span></div>`;
+    case 'flood':
+      return `<div class="vn-map-sign sign-bot" style="background:#0284c7" title="${alert.title}">NGẬP</div>`;
+    case 'traffic_jam':
+      return `<div class="vn-map-sign sign-bot" style="background:#b91c1c" title="${alert.title}">TẮC</div>`;
     case 'construction':
       return `<div class="vn-map-sign sign-tri" title="${alert.title}"><svg width="26" height="24" viewBox="0 0 40 36"><path d="M20 3L37 33H3L20 3Z" fill="#FACC15" stroke="#D91E18" stroke-width="3.6" stroke-linejoin="round"/><text x="20" y="28" text-anchor="middle" fill="#111827" font-size="15" font-weight="900">!</text></svg></div>`;
     case 'school_zone':
@@ -229,11 +274,12 @@ export const SpeedAndSignsHud: React.FC<SpeedAndSignsHudProps> = ({
   const effectiveLimitKmh =
     travelMode === 'motorbike'
       ? (roadIntel?.motorbikeLimitKmh ?? 50)
-      : travelMode === 'walking'
+      : travelMode === 'walking' || travelMode === 'bicycle'
         ? 0
         : (roadIntel?.carLimitKmh ?? 50);
 
-  const isMotoOnExpressway = travelMode === 'motorbike' && Boolean(roadIntel?.isExpressway);
+  const isMotoOnExpressway =
+    (travelMode === 'motorbike' || travelMode === 'bicycle') && Boolean(roadIntel?.isExpressway);
   const displaySpeed = distanceUnit === 'imperial' ? Math.round(speedKmh * 0.621371) : Math.round(speedKmh);
   const displayLimit =
     effectiveLimitKmh > 0
