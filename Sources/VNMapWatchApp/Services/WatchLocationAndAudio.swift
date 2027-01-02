@@ -9,6 +9,7 @@ public final class WatchLocationManager: NSObject, ObservableObject {
     @Published public var currentCoordinate: CLLocationCoordinate2D = WebMercator.defaultCenter
     @Published public var headingDegrees: Double = 0.0
     @Published public var speedKmh: Double = 0.0
+    @Published public var altitudeMeters: Double = 0.0
     @Published public var hasGPSFix: Bool = false
     @Published public var authorizationStatus: CLAuthorizationStatus = .notDetermined
 
@@ -59,6 +60,7 @@ extension WatchLocationManager: CLLocationManagerDelegate {
         Task { @MainActor in
             self.currentCoordinate = coord
             self.speedKmh = spd
+            self.altitudeMeters = latest.altitude
             if let course {
                 self.headingDegrees = course
             }

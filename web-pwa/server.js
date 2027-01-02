@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -1406,6 +1407,19 @@ app.get('/support', (_req, res) => {
 });
 
 const distDir = path.join(__dirname, 'dist');
+const publicDir = path.join(__dirname, 'public');
+
+app.use(
+  express.static(publicDir, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.mjs')) {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+      }
+    },
+  })
+);
+
 app.use(
   express.static(distDir, {
     setHeaders: (res, filePath) => {
@@ -1416,9 +1430,13 @@ app.use(
     },
   })
 );
+
 app.use((req, res, next) => {
-  if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
-  return res.sendFile(path.join(distDir, 'index.html'), (err) => err && next());
+  if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/')) return next();
+  const targetHtml = fs.existsSync(path.join(distDir, 'index.html'))
+    ? path.join(distDir, 'index.html')
+    : path.join(__dirname, 'index.html');
+  return res.sendFile(targetHtml, (err) => err && next());
 });
 
 const portArg = process.argv.find((a) => a.startsWith('--port='))?.split('=')[1];

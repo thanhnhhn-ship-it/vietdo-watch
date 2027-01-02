@@ -23,11 +23,13 @@ import {
   Car,
   Footprints,
   Watch,
+  Radio,
 } from 'lucide-react';
 import { GoogleMapCanvas } from './components/GoogleMapCanvas';
 import { Viet3DMapCanvas } from './components/Viet3DMapCanvas';
 import { SettingsModal } from './components/SettingsModal';
 import { Watch3DModal } from './components/Watch3DModal';
+import { CockpitHudModal } from './components/CockpitHudModal';
 import {
   DongSonCrestSvg,
   SpeedAndSignsHud,
@@ -147,6 +149,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showLayers, setShowLayers] = useState(false);
   const [showWatch3D, setShowWatch3D] = useState(false);
+  const [showCockpitHud, setShowCockpitHud] = useState(false);
 
   // Live navigation state
   const [isNavigating, setIsNavigating] = useState(false);
@@ -988,15 +991,7 @@ export function App() {
           isSimulatingAlert={simulatedSpeedKmh !== null}
           isLifted={Boolean(selectedPlace) || isNavigating}
           onTapSpeedPod={() => {
-            if (speedKmh < 5 && simulatedSpeedKmh === null) {
-              triggerOverspeedSimulation();
-            } else if (simulatedSpeedKmh !== null) {
-              setSimulatedSpeedKmh(null);
-            } else {
-              showToast(
-                `Giới hạn tuyến ${roadIntel?.roadName || 'hiện tại'}: ${effectiveSpeedLimitKmh} km/h`
-              );
-            }
+            setShowCockpitHud(true);
           }}
           onSelectSign={(alert) => {
             moveCamera({ lat: alert.lat, lng: alert.lng }, Math.max(zoom, 17));
@@ -1210,6 +1205,15 @@ export function App() {
                 title="Xem bản đồ 3D trên Apple Watch"
               >
                 <Watch size={18} />
+              </button>
+              <button
+                type="button"
+                className="fab-btn vn-hud-rail-btn"
+                onClick={() => setShowCockpitHud(true)}
+                aria-label="Mở màn hình Cockpit HUD lái xe"
+                title="Mở màn hình Cockpit HUD & Chiếu kính lái"
+              >
+                <Radio size={18} />
               </button>
               <div className="fab-group">
                 <button className="fab-half" onClick={() => moveCamera(center, Math.min(zoom + 1, 18.5))} aria-label="Phóng to">
@@ -1669,6 +1673,31 @@ export function App() {
             setFavoritePlaces((prev) => prev.filter((x) => x.id !== id));
           }}
           onClose={() => setShowWatch3D(false)}
+        />
+      )}
+
+      {showCockpitHud && (
+        <CockpitHudModal
+          isOpen={showCockpitHud}
+          onClose={() => setShowCockpitHud(false)}
+          speedKmh={activeSpeedKmh}
+          roadIntel={roadIntel}
+          travelMode={travelMode}
+          onChangeTravelMode={(m) => setTravelMode(m)}
+          distanceUnit={settings.distanceUnit}
+          toleranceKmh={settings.speedToleranceKmh}
+          nearbySigns={nearbySigns}
+          userLocation={userLocation}
+          center={center}
+          bearing={bearing}
+          gpsAccuracyMeters={gpsAccuracyMeters}
+          currentAddress={liveSync?.currentAddress ?? null}
+          settings={settings}
+          onSelectSign={(alert) => {
+            setShowCockpitHud(false);
+            moveCamera({ lat: alert.lat, lng: alert.lng }, Math.max(zoom, 17));
+            showToast(`${alert.signCode}: ${alert.title}`);
+          }}
         />
       )}
     </div>

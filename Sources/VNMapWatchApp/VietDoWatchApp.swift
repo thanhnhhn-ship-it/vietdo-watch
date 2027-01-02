@@ -221,6 +221,23 @@ struct WatchRootView: View {
                             .overlay(Capsule().stroke(vnGold.opacity(isOverspeed ? 0.95 : 0.45), lineWidth: 1))
                             .clipShape(Capsule())
 
+                            if locationManager.hasGPSFix {
+                                HStack(spacing: 2) {
+                                    Image(systemName: "location.north.line.fill")
+                                        .font(.system(size: 7))
+                                        .rotationEffect(.degrees(locationManager.headingDegrees))
+                                        .foregroundColor(vnGold)
+                                    Text("\(Int(locationManager.altitudeMeters.rounded()))m")
+                                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white)
+                                }
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 3)
+                                .background(Color.black.opacity(0.82))
+                                .overlay(Capsule().stroke(vnGold.opacity(0.4), lineWidth: 0.8))
+                                .clipShape(Capsule())
+                            }
+
                             Spacer()
 
                             Button {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vietdo-gnav-v65';
+const CACHE_NAME = 'vietdo-gnav-v66-cockpithud-geodesy';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-1024.png'];
 
 self.addEventListener('install', (event) => {

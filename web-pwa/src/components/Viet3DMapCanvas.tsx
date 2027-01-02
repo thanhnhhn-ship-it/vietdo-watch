@@ -333,7 +333,10 @@ function buildViet3DStyle(settings: AppSettings, tileVersion: number): StyleSpec
         'fill-extrusion-opacity':
           engine === 'satellite' ? 0.52 : engine === 'osm_dark' ? 0.9 : 0.86,
         'fill-extrusion-vertical-gradient': true,
-      },
+        'fill-extrusion-ambient-occlusion-ground-intensity': 0.65,
+        'fill-extrusion-ambient-occlusion-ground-radius': 4.5,
+        'fill-extrusion-ambient-occlusion-wall-intensity': 0.35,
+      } as any,
     });
   }
 
@@ -388,9 +391,9 @@ function buildViet3DStyle(settings: AppSettings, tileVersion: number): StyleSpec
     layers,
     light: {
       anchor: 'viewport',
-      color: isNight ? '#ffd28a' : '#fff7e6',
-      intensity: isNight ? 0.48 : 0.42,
-      position: [1.2, 205, 36],
+      color: isNight ? '#ffd28a' : '#fff8ed',
+      intensity: isNight ? 0.52 : 0.46,
+      position: isNight ? [1.15, 215, 35] : [1.25, 205, 42],
     },
     sky: settings.enable3DMode ? skySpec : undefined,
     terrain:
