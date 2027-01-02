@@ -41,9 +41,11 @@ jobs:
           p = pathlib.Path("/tmp/patch/watch/Payload/VNMapCompanion.app/Watch/VNMapWatchApp.app/Info.plist")
           data = plistlib.loads(p.read_bytes())
           data["WKCompanionAppBundleIdentifier"] = f"com.vietdowatch.app.{team_id}"
+          data["CFBundleIdentifier"] = f"com.vietdowatch.app.{team_id}.watchkitapp"
           p.write_bytes(plistlib.dumps(data, fmt=plistlib.FMT_BINARY))
           chk = plistlib.loads(p.read_bytes())
           print("Patched WKCompanionAppBundleIdentifier =", chk["WKCompanionAppBundleIdentifier"])
+          print("Patched Watch CFBundleIdentifier =", chk["CFBundleIdentifier"])
           PY
 
           (cd /tmp/patch/watch && zip -q -r -y /tmp/patch/VietDoWatch-v8.1-WatchReady.ipa Payload)
