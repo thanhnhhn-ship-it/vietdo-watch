@@ -175,6 +175,17 @@ export function App() {
   const effectiveMapsKey = (settings.googleMapsApiKey || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
   const canRenderGoogleMaps = Boolean(effectiveMapsKey) && settings.mapEngine === 'google_maps';
 
+  const isEmbeddedApp = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const urlParams = new URLSearchParams(window.location.search);
+    return (
+      urlParams.get('app') === 'ios' ||
+      urlParams.get('embedded') === '1' ||
+      Boolean((window as unknown as { __VIETDO_NATIVE_APP__?: boolean }).__VIETDO_NATIVE_APP__) ||
+      window.navigator.userAgent.includes('VietDoNative')
+    );
+  }, []);
+
   useEffect(() => {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
   }, [settings]);
@@ -1056,7 +1067,7 @@ export function App() {
   };
 
   return (
-    <div className="app-shell" data-vn-theme={settings.vietTheme}>
+    <div className={`app-shell ${isEmbeddedApp ? 'is-embedded' : ''}`} data-vn-theme={settings.vietTheme}>
       {/* Nền bản đồ toàn màn hình 100% */}
       <div className="map-layer">
         {canRenderGoogleMaps ? (
@@ -1231,13 +1242,16 @@ export function App() {
         </>
       ) : (
         <>
-          {/* Thanh Bản sắc Việt tối giản phía trên (thay thế kiểu thanh search Google Maps) */}
+          {/* Thanh Bản sắc Việt tối giản phía trên */}
           <header className="vn-top-stack">
             <div className="vn-heritage-bar">
               <button
                 type="button"
                 className="vn-brand-identity"
-                onClick={() => setShowSettings(true)}
+                onClick={() => {
+                  if (!isEmbeddedApp) setShowSettings(true);
+                  else showToast('Dùng tab Cài đặt ở thanh đáy để tùy chỉnh');
+                }}
                 aria-label="Thông tin tuyến đường và cá nhân hóa ViệtĐồ"
               >
                 <DongSonCrestSvg size={30} />
@@ -1261,14 +1275,16 @@ export function App() {
                   <RefreshCw size={13} className={isSyncingLive ? 'spin-svg' : ''} />
                   <span>{isSyncingLive ? 'Đang tải' : 'Cập nhật'}</span>
                 </button>
-                <button
-                  type="button"
-                  className="vn-settings-btn"
-                  onClick={() => setShowSettings(true)}
-                  aria-label="Mở cài đặt cá nhân hóa"
-                >
-                  <Settings size={17} />
-                </button>
+                {!isEmbeddedApp && (
+                  <button
+                    type="button"
+                    className="vn-settings-btn"
+                    onClick={() => setShowSettings(true)}
+                    aria-label="Mở cài đặt cá nhân hóa"
+                  >
+                    <Settings size={17} />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1291,35 +1307,6 @@ export function App() {
               </div>
             )}
 
-            {/* Dải Vệ tinh 2026 & mở nhanh vệ tinh gốc (gọn 1 dòng, không che bản đồ) */}
-            {!isOverspeed && !isMotoOnExpressway && settings.mapEngine === 'satellite' && settings.showWeatherStrip && (
-              <div className="native-sat-strip">
-                <span className="native-sat-label">
-                  <span className="vn-live-pulse" />
-                  Vệ tinh 2026
-                  {liveSync?.satellite?.sentinelCaptureDate ? ` • ${liveSync.satellite.sentinelCaptureDate}` : ''}
-                </span>
-                <div className="native-sat-actions">
-                  <a
-                    className="native-sat-btn native-sat-google"
-                    href={`https://www.google.com/maps/@?api=1&map_action=map&center=${(selectedPlace?.lat ?? center.lat).toFixed(6)},${(selectedPlace?.lng ?? center.lng).toFixed(6)}&zoom=${Math.min(19, Math.max(12, Math.round(zoom)))}&basemap=satellite`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Google <ExternalLink size={11} />
-                  </a>
-                  <a
-                    className="native-sat-btn native-sat-apple"
-                    href={`https://maps.apple.com/?ll=${(selectedPlace?.lat ?? center.lat).toFixed(6)},${(selectedPlace?.lng ?? center.lng).toFixed(6)}&z=${Math.min(19, Math.max(12, Math.round(zoom)))}&t=h`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Apple <ExternalLink size={11} />
-                  </a>
-                </div>
-              </div>
-            )}
-
             {alertMessage && (
               <div className="alert-banner" role="alert">
                 <AlertTriangle size={16} color="#b45309" />
@@ -1335,7 +1322,7 @@ export function App() {
             )}
           </header>
 
-          {/* Cột công cụ 3D tinh gọn bên phải (3D/2D • Apple Watch 3D • Thu phóng • La bàn/Toàn VN) */}
+          {/* Cột công cụ 3D tinh gọn bên phải (3D/2D • Cockpit HUD • La bàn/Toàn VN) */}
           {!searchOpen && (
             <div className={`vn-right-rail ${selectedPlace ? 'lifted' : ''}`}>
               <button
@@ -1353,15 +1340,6 @@ export function App() {
               </button>
               <button
                 type="button"
-                className="fab-btn vn-watch-btn"
-                onClick={() => setShowWatch3D(true)}
-                aria-label="Mở chế độ xem Apple Watch 3D"
-                title="Xem bản đồ 3D trên Apple Watch"
-              >
-                <Watch size={18} />
-              </button>
-              <button
-                type="button"
                 className="fab-btn vn-hud-rail-btn"
                 onClick={() => setShowCockpitHud(true)}
                 aria-label="Mở màn hình Cockpit HUD lái xe"
@@ -1369,23 +1347,6 @@ export function App() {
               >
                 <Radio size={18} />
               </button>
-              <button
-                type="button"
-                className="fab-btn vn-report-rail-btn"
-                onClick={() => setShowReportModal(true)}
-                aria-label="Báo cáo camera, biển tốc độ, ngập úng hoặc ùn tắc"
-                title="Báo cáo giao thông thời gian thực (Camera, P.127, Ngập, Tắc)"
-              >
-                <Megaphone size={17} />
-              </button>
-              <div className="fab-group">
-                <button className="fab-half" onClick={() => moveCamera(center, Math.min(zoom + 1, 18.5))} aria-label="Phóng to">
-                  <Plus size={18} />
-                </button>
-                <button className="fab-half" onClick={() => moveCamera(center, Math.max(zoom - 1, 5))} aria-label="Thu nhỏ">
-                  <Minus size={18} />
-                </button>
-              </div>
               <button
                 className="fab-btn vn-overview-btn"
                 onClick={() => {
@@ -1402,6 +1363,36 @@ export function App() {
               >
                 <Compass size={19} style={{ transform: `rotate(${-bearing}deg)`, transition: 'transform 0.2s ease' }} />
               </button>
+              {!isEmbeddedApp && (
+                <>
+                  <button
+                    type="button"
+                    className="fab-btn vn-watch-btn"
+                    onClick={() => setShowWatch3D(true)}
+                    aria-label="Mở chế độ xem Apple Watch 3D"
+                    title="Xem bản đồ 3D trên Apple Watch"
+                  >
+                    <Watch size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="fab-btn vn-report-rail-btn"
+                    onClick={() => setShowReportModal(true)}
+                    aria-label="Báo cáo camera, biển tốc độ, ngập úng hoặc ùn tắc"
+                    title="Báo cáo giao thông thời gian thực (Camera, P.127, Ngập, Tắc)"
+                  >
+                    <Megaphone size={17} />
+                  </button>
+                  <div className="fab-group">
+                    <button className="fab-half" onClick={() => moveCamera(center, Math.min(zoom + 1, 18.5))} aria-label="Phóng to">
+                      <Plus size={18} />
+                    </button>
+                    <button className="fab-half" onClick={() => moveCamera(center, Math.max(zoom - 1, 5))} aria-label="Thu nhỏ">
+                      <Minus size={18} />
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 

@@ -240,6 +240,13 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
     public var valhallaURLString: String
     public var cdnBaseURLString: String
 
+    public var vietTheme: String
+    public var driverName: String
+    public var licensePlate: String
+    public var showSpeedHud: Bool
+    public var showTrafficSignsHud: Bool
+    public var speedToleranceKmh: Double
+
     public init(
         mapEngine: MapEngine,
         googleMapType: GoogleMapDisplayType,
@@ -269,7 +276,13 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
         announceDistanceThresholds: Bool,
         watchMapTheme: MapTheme,
         valhallaURLString: String,
-        cdnBaseURLString: String
+        cdnBaseURLString: String,
+        vietTheme: String = "sonmai",
+        driverName: String = "Anh Ba Phố Cổ",
+        licensePlate: String = "29A-888.88",
+        showSpeedHud: Bool = true,
+        showTrafficSignsHud: Bool = true,
+        speedToleranceKmh: Double = 3.0
     ) {
         self.mapEngine = mapEngine
         self.googleMapType = googleMapType
@@ -300,6 +313,12 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
         self.watchMapTheme = watchMapTheme
         self.valhallaURLString = valhallaURLString
         self.cdnBaseURLString = cdnBaseURLString
+        self.vietTheme = vietTheme
+        self.driverName = driverName
+        self.licensePlate = licensePlate
+        self.showSpeedHud = showSpeedHud
+        self.showTrafficSignsHud = showTrafficSignsHud
+        self.speedToleranceKmh = speedToleranceKmh
     }
 
     public init(from decoder: Decoder) throws {
@@ -334,6 +353,12 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
         watchMapTheme = try c.decodeIfPresent(MapTheme.self, forKey: .watchMapTheme) ?? d.watchMapTheme
         valhallaURLString = try c.decodeIfPresent(String.self, forKey: .valhallaURLString) ?? d.valhallaURLString
         cdnBaseURLString = try c.decodeIfPresent(String.self, forKey: .cdnBaseURLString) ?? d.cdnBaseURLString
+        vietTheme = try c.decodeIfPresent(String.self, forKey: .vietTheme) ?? d.vietTheme
+        driverName = try c.decodeIfPresent(String.self, forKey: .driverName) ?? d.driverName
+        licensePlate = try c.decodeIfPresent(String.self, forKey: .licensePlate) ?? d.licensePlate
+        showSpeedHud = try c.decodeIfPresent(Bool.self, forKey: .showSpeedHud) ?? d.showSpeedHud
+        showTrafficSignsHud = try c.decodeIfPresent(Bool.self, forKey: .showTrafficSignsHud) ?? d.showTrafficSignsHud
+        speedToleranceKmh = try c.decodeIfPresent(Double.self, forKey: .speedToleranceKmh) ?? d.speedToleranceKmh
     }
 
     public static let `default` = SyncedAppSettingsPayload(
@@ -365,7 +390,13 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
         announceDistanceThresholds: true,
         watchMapTheme: .vectorNative,
         valhallaURLString: VNMapConfig.defaultValhallaURLString,
-        cdnBaseURLString: VNMapConfig.defaultCDNBaseURLString
+        cdnBaseURLString: VNMapConfig.defaultCDNBaseURLString,
+        vietTheme: "sonmai",
+        driverName: "Anh Ba Phố Cổ",
+        licensePlate: "29A-888.88",
+        showSpeedHud: true,
+        showTrafficSignsHud: true,
+        speedToleranceKmh: 3.0
     )
 }
 

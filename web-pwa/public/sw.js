@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vietdo-gnav-v82-junction-lanes';
+const CACHE_NAME = 'vietdo-gnav-v823-declutter-clean';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-1024.png'];
 
 self.addEventListener('install', (event) => {

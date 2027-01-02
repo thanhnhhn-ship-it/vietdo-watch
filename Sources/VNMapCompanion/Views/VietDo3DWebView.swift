@@ -10,7 +10,7 @@ public struct VietDo3DWebView: UIViewRepresentable {
     public var reloadTrigger: Int
 
     public init(
-        url: URL = URL(string: "https://vietdo-map.cloud.run")!,
+        url: URL = URL(string: "https://vietdo-map.cloud.run?app=ios")!,
         isLoading: Binding<Bool> = .constant(false),
         loadFailed: Binding<Bool> = .constant(false),
         reloadTrigger: Int = 0
@@ -35,11 +35,20 @@ public struct VietDo3DWebView: UIViewRepresentable {
         preferences.allowsContentJavaScript = true
         configuration.defaultWebpagePreferences = preferences
 
+        // Tiêm mã báo hiệu cho Web PWA biết đang chạy trong ứng dụng iPhone native
+        let nativeScript = WKUserScript(
+            source: "window.__VIETDO_NATIVE_APP__ = true;",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        configuration.userContentController.addUserScript(nativeScript)
+
         // Bật lưu trữ cache WebKit cho PWA Service Worker & PMTiles
         let websiteDataStore = WKWebsiteDataStore.default()
         configuration.websiteDataStore = websiteDataStore
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 VietDoNative/8.2.3"
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.isOpaque = false

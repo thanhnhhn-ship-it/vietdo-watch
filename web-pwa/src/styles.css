@@ -864,6 +864,27 @@ body,
   bottom: calc(env(safe-area-inset-bottom, 12px) + 270px);
 }
 
+/* Khoảng cách an toàn hoàn hảo khi nhúng trong ứng dụng iPhone (tránh đè lên TabBar native) */
+.app-shell.is-embedded .vn-bottom-dock {
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 54px);
+}
+
+.app-shell.is-embedded .vn-driving-hud {
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 128px);
+}
+
+.app-shell.is-embedded .vn-driving-hud.lifted {
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 310px);
+}
+
+.app-shell.is-embedded .vn-right-rail {
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 128px);
+}
+
+.app-shell.is-embedded .vn-right-rail.lifted {
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 310px);
+}
+
 .fab-btn,
 .fab-group {
   background: var(--surface-glass);

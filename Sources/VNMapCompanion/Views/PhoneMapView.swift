@@ -115,7 +115,7 @@ struct PhoneMapView: View {
                 },
                 onOpenSettings: {
                     showLayersSheet = false
-                    selectedTab = 3
+                    selectedTab = 2
                 }
             )
             .presentationDetents([.medium, .large])
@@ -177,7 +177,7 @@ struct PhoneMapView: View {
         switch cfg.mapEngine {
         case .vietdo3D:
             VietDo3DWebView(
-                url: URL(string: "https://vietdo-map.cloud.run")!,
+                url: URL(string: "https://vietdo-map.cloud.run?app=ios")!,
                 isLoading: $is3DWebLoading,
                 loadFailed: $is3DWebLoadFailed,
                 reloadTrigger: web3DReloadTrigger
@@ -407,68 +407,7 @@ struct PhoneMapView: View {
                 .padding(.top, 8)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
-
             Spacer()
-
-            // Cụm nút nổi tối giản góc dưới bên phải để đổi lớp hoặc tải lại
-            HStack(alignment: .bottom) {
-                // Badge trạng thái đồng bộ Watch & Cloud Run
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(Color.green)
-                            .frame(width: 7, height: 7)
-                        Text("Cloud Run • Vệ tinh 2026")
-                            .font(.caption2.bold())
-                    }
-                    HStack(spacing: 4) {
-                        Image(systemName: sync.isReachable ? "applewatch.radiowaves.left.and.right" : "applewatch")
-                            .font(.caption2)
-                            .foregroundColor(sync.isReachable ? .green : .orange)
-                        Text(sync.isReachable ? "Watch sẵn sàng" : "Watch chờ đồng bộ")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
-
-                Spacer()
-
-                VStack(spacing: 10) {
-                    // Nút làm mới Cloud Run
-                    Button {
-                        PhoneHaptics.light()
-                        web3DReloadTrigger += 1
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThickMaterial, in: Circle())
-                            .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
-                    }
-                    .accessibilityLabel("Tải lại bản đồ ViệtĐồ 3D")
-
-                    // Nút đổi lớp / động cơ bản đồ
-                    Button {
-                        PhoneHaptics.light()
-                        showLayersSheet = true
-                    } label: {
-                        Image(systemName: "square.3.layers.3d")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.primary)
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThickMaterial, in: Circle())
-                            .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
-                    }
-                    .accessibilityLabel("Chọn động cơ hoặc lớp bản đồ")
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 20)
         }
     }
 
@@ -498,7 +437,7 @@ struct PhoneMapView: View {
                 HStack(spacing: 8) {
                     if !settingsStore.hasGoogleMapsAPIKey {
                         Button("Nhập API Key") {
-                            selectedTab = 3
+                            selectedTab = 2
                         }
                         .font(.caption2.bold())
                         .buttonStyle(.borderedProminent)

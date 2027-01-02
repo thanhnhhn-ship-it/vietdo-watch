@@ -4,7 +4,7 @@ import CoreLocation
 /// Thông tin tác giả & phiên bản chính thức của ứng dụng.
 public enum AppAuthorInfo {
     public static let appName = "ViệtĐồ 3D"
-    public static let version = "8.2.2"
+    public static let version = "8.2.3"
     public static let authorName = "Phạm Ngọc Thanh"
     public static let organization = "Agribank"
     public static let fullCredit = "Phạm Ngọc Thanh — Agribank"

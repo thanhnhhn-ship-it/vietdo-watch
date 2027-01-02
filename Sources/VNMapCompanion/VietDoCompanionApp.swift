@@ -158,7 +158,7 @@ struct CompanionRootView: View {
     @ObservedObject private var sdkManager = GoogleMapsSDKManager.shared
     @ObservedObject private var updater = AppUpdateService.shared
 
-    @State private var selectedTab: Int = 0
+    @State private var selectedTab: Int = 1
     @State private var sharedRoute: ComputedRoute?
 
     @State private var query = ""
@@ -166,10 +166,18 @@ struct CompanionRootView: View {
     @State private var searchResults: [VietnamPlace] = VietnamPlace.featuredVietnamPlaces
     @State private var isSearching = false
     @State private var sendingPlaceId: String?
+    @State private var isSearchSheetPresented = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            // Tab 0: Bản đồ Thông minh Toàn Màn Hình ngay trên iPhone!
+            // Tab 0: Đồng hồ — Trung tâm điều khiển & Mô phỏng Apple Watch Live HUD (photo-6)
+            watchDispatchTab
+                .tabItem {
+                    Label("Đồng hồ", systemImage: "applewatch.radiowaves.left.and.right")
+                }
+                .tag(0)
+
+            // Tab 1: Dẫn đường — Bản đồ Toàn Màn Hình Thông Minh & Vệ tinh 2026 (photo-5)
             PhoneMapView(
                 location: location,
                 tileProvider: tileProvider,
@@ -181,38 +189,25 @@ struct CompanionRootView: View {
                 sharedRoute: $sharedRoute
             )
             .tabItem {
-                Label("Bản đồ", systemImage: "map.fill")
+                Label("Dẫn đường", systemImage: "map.fill")
             }
-            .tag(0)
+            .tag(1)
 
-            // Tab 1: G-Nav Watch — Phát nhanh lộ trình & địa điểm sang Apple Watch
-            watchDispatchTab
-                .tabItem {
-                    Label("G-Nav Watch", systemImage: "applewatch.radiowaves.left.and.right")
-                }
-                .tag(1)
-
-            // Tab 2: Quản lý & Tải gói Bản đồ Offline toàn Việt Nam
-            offlinePacksTab
-                .tabItem {
-                    Label("Offline VN", systemImage: "arrow.down.circle.fill")
-                }
-                .tag(2)
-
-            // Tab 3: Cài đặt chi tiết ứng dụng & Cập nhật không cần PC
+            // Tab 2: Cài đặt — Toàn bộ cấu hình Bản sắc Việt, Tốc độ QCVN 41, Bản đồ Offline & BariStore (photo-4)
             PhoneSettingsView(
                 settingsStore: settingsStore,
                 savedStore: savedStore,
                 tileProvider: tileProvider,
                 sync: sync,
                 location: location,
-                sdkManager: sdkManager
+                sdkManager: sdkManager,
+                downloader: downloader
             )
             .tabItem {
                 Label("Cài đặt", systemImage: "gearshape.fill")
             }
             .badge(updater.hasUpdateAvailable ? "Mới" : nil)
-            .tag(3)
+            .tag(2)
         }
         .onAppear {
             location.start()
@@ -226,24 +221,30 @@ struct CompanionRootView: View {
         }
     }
 
-    // MARK: - Tab 1: G-Nav Watch Hub
+    // MARK: - Tab 0: Trung tâm Điều khiển Apple Watch (Lấy cảm hứng từ Gnavi photo-6)
 
     private var watchDispatchTab: some View {
         NavigationStack {
             List {
+                // 1. Khung mô phỏng Titanium Apple Watch Live HUD
                 Section {
-                    HStack(spacing: 12) {
-                        Image(systemName: sync.isReachable ? "applewatch.radiowaves.left.and.right" : "applewatch")
-                            .font(.title2)
-                            .foregroundColor(sync.isReachable ? .green : .orange)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(sync.isReachable ? "Apple Watch đã sẵn sàng" : "Mở ViệtĐồ trên Watch để đồng bộ nhanh")
-                                .font(.headline)
-                            Text(sync.lastSyncMessage)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
+                    appleWatchLivePreviewCard
+                        .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
+                        .listRowBackground(Color.clear)
+                } header: {
+                    Text("Trực quan Apple Watch • \(AppAuthorInfo.appName) v\(AppAuthorInfo.version)")
+                }
+
+                // 2. Hai thẻ chức năng lớn hiện đại (photo-6)
+                Section {
+                    actionCardsRow
+                        .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
+                        .listRowBackground(Color.clear)
+                }
+
+                // 3. Cài đặt đồng bộ Apple Watch
+                Section("Cài đặt đồng bộ Apple Watch") {
+                    Toggle("Tự gửi địa điểm được chia sẻ", isOn: $settingsStore.settings.autoSendRouteToWatch)
 
                     Picker("Phương tiện dẫn đường", selection: $selectedMode) {
                         ForEach(TravelMode.allCases) { mode in
@@ -251,23 +252,33 @@ struct CompanionRootView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                } header: {
-                    Text("\(AppAuthorInfo.appName) v\(AppAuthorInfo.version) • \(AppAuthorInfo.fullCredit)")
-                }
 
-                // Đi nhanh Nhà riêng / Cơ quan
-                if savedStore.homePlace != nil || savedStore.workPlace != nil {
-                    Section("Đi nhanh 1 chạm sang Watch") {
-                        if let home = savedStore.homePlace {
-                            watchPlaceRow(home, icon: "house.fill", iconColor: .green)
+                    DisclosureGroup("❓ Cách mở ViệtĐồ trên đồng hồ") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("1. Mở ứng dụng ViệtĐồ trên Apple Watch từ màn hình chính hoặc Smart Stack.")
+                            Text("2. Bạn cũng có thể thêm tiện ích ViệtĐồ vào Mặt đồng hồ (Complication) để kích hoạt 1 chạm.")
+                            Text("3. Mọi điểm đến bạn chọn trên iPhone sẽ lập tức đồng bộ sang đồng hồ với rung phản hồi haptic.")
                         }
-                        if let work = savedStore.workPlace {
-                            watchPlaceRow(work, icon: "building.2.fill", iconColor: .blue)
-                        }
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.vertical, 4)
                     }
                 }
 
-                // Lịch sử gần đây
+                // 4. Đi nhanh 1 chạm sang Watch
+                Section("Đi nhanh 1 chạm sang Watch") {
+                    if let home = savedStore.homePlace {
+                        watchPlaceRow(home, icon: "house.fill", iconColor: .green)
+                    }
+                    if let work = savedStore.workPlace {
+                        watchPlaceRow(work, icon: "building.2.fill", iconColor: .blue)
+                    }
+                    if let parked = savedStore.parkedLocation {
+                        watchPlaceRow(parked, icon: "parkingsign.circle.fill", iconColor: .orange)
+                    }
+                }
+
+                // 5. Lịch sử gần đây
                 if !savedStore.recentPlaces.isEmpty && query.isEmpty {
                     Section("Gần đây") {
                         ForEach(savedStore.recentPlaces.prefix(5)) { place in
@@ -276,37 +287,207 @@ struct CompanionRootView: View {
                     }
                 }
 
+                // 6. Danh sách tìm kiếm & địa điểm gợi ý
                 Section("Chạm để tính đường & phát thẳng sang Apple Watch") {
                     if isSearching {
                         ProgressView("Đang tìm trên toàn Việt Nam...")
                     } else {
-                        ForEach(searchResults) { place in
+                        ForEach(searchResults.prefix(8)) { place in
                             watchPlaceRow(place, icon: "arrow.triangle.turn.up.right.diamond.fill", iconColor: .green)
                         }
                     }
                 }
             }
-            .navigationTitle("G-Nav Watch")
+            .navigationTitle("Đồng hồ")
             .searchable(text: $query, prompt: "Tìm đường, ngõ, cây xăng, quán ăn VN...")
             .onSubmit(of: .search) {
-                Task {
-                    isSearching = true
-                    let apiKey = settingsStore.effectiveGoogleMapsAPIKey
-                    if settingsStore.settings.mapEngine == .googleMaps && !apiKey.isEmpty,
-                       let googleHits = try? await GooglePlacesService.shared.searchText(
-                           query: query,
-                           near: location.currentCoordinate,
-                           languageCode: settingsStore.settings.voiceLanguage == .vietnamese ? "vi" : "en",
-                           apiKey: apiKey
-                       ),
-                       !googleHits.isEmpty {
-                        searchResults = googleHits
-                    } else {
-                        searchResults = await VietnamSearchService.shared.search(query: query, near: location.currentCoordinate)
-                    }
-                    isSearching = false
-                }
+                performSearchForWatch()
             }
+        }
+    }
+
+    // MARK: - Khung mô phỏng Titanium Apple Watch Live Preview Card (photo-6)
+
+    private var appleWatchLivePreviewCard: some View {
+        VStack(spacing: 8) {
+            // Thanh trạng thái đỉnh đồng hồ
+            HStack {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(sync.isReachable ? Color.green : Color.orange)
+                        .frame(width: 7, height: 7)
+                    Text(sync.isReachable ? "Đã kết nối Apple Watch" : "Chờ mở Watch")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(sync.isReachable ? .green : .orange)
+                }
+                Spacer()
+                Text("12:45")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.8))
+            }
+
+            // Cụm hiển thị Tốc độ & Biển P.127
+            HStack(alignment: .center, spacing: 14) {
+                // Biển P.127 chuẩn QCVN 41
+                ZStack {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 48, height: 48)
+                        .overlay(Circle().stroke(Color.red, lineWidth: 5.5))
+                    Text(sharedRoute != nil ? "50" : "60")
+                        .font(.system(size: 20, weight: .black, design: .rounded))
+                        .foregroundColor(.black)
+                }
+
+                // Tốc độ GPS thời gian thực
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(String(format: "%.0f", location.hasFix ? location.speedKmh : 38))
+                            .font(.system(size: 34, weight: .heavy, design: .rounded))
+                            .foregroundColor(location.speedKmh > 50 ? .yellow : .white)
+                        Text(settingsStore.settings.distanceUnit == .imperial ? "mph" : "km/h")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                    Text(location.hasFix ? "GPS chuẩn xác" : "Mô phỏng tốc độ")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+
+                Spacer()
+            }
+            .padding(.vertical, 2)
+
+            // Thẻ chỉ dẫn rẽ kế tiếp
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.turn.up.right")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(.green)
+                    .frame(width: 30)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sharedRoute?.steps.first?.instruction ?? "150m Rẽ phải")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text(sharedRoute?.destination.name ?? "Phố Đinh Tiên Hoàng")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(.white.opacity(0.7))
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+            .padding(9)
+            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+
+            // Thanh tiến độ & thời gian đến dự kiến ETA
+            HStack {
+                Label(sharedRoute != nil ? "4.2 km" : "Sẵn sàng", systemImage: "figure.walk")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundColor(.white.opacity(0.8))
+                Spacer()
+                Text("Dự kiến 12:58 • 13 phút")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(.green)
+            }
+            .padding(.top, 2)
+        }
+        .padding(15)
+        .background(
+            LinearGradient(
+                colors: [Color(white: 0.16), Color(white: 0.08)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color(white: 0.55), Color(white: 0.28)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 3.5
+                )
+        )
+        .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
+    }
+
+    // MARK: - Hai thẻ chức năng lớn hiện đại (photo-6)
+
+    private var actionCardsRow: some View {
+        HStack(spacing: 12) {
+            // Card 1: Tìm điểm đến
+            Button {
+                PhoneHaptics.light()
+                selectedTab = 1 // Chuyển sang Bản đồ để tìm kiếm trực quan
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "magnifyingglass.circle.fill")
+                        .font(.system(size: 28))
+                        .foregroundColor(.green)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tìm điểm đến")
+                            .font(.headline)
+                            .foregroundColor(.primary)
+                        Text("Phát lộ trình sang Watch")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+                .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
+            }
+            .buttonStyle(.plain)
+
+            // Card 2: Tùy chỉnh giao diện
+            Button {
+                PhoneHaptics.light()
+                selectedTab = 2 // Chuyển sang Cài đặt
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "paintpalette.fill")
+                        .font(.system(size: 28))
+                        .foregroundColor(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tùy chỉnh giao diện")
+                            .font(.headline)
+                            .foregroundColor(.primary)
+                        Text("Bản sắc Việt & HUD")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+                .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func performSearchForWatch() {
+        Task {
+            isSearching = true
+            let apiKey = settingsStore.effectiveGoogleMapsAPIKey
+            if settingsStore.settings.mapEngine == .googleMaps && !apiKey.isEmpty,
+               let googleHits = try? await GooglePlacesService.shared.searchText(
+                   query: query,
+                   near: location.currentCoordinate,
+                   languageCode: settingsStore.settings.voiceLanguage == .vietnamese ? "vi" : "en",
+                   apiKey: apiKey
+               ),
+               !googleHits.isEmpty {
+                searchResults = googleHits
+            } else {
+                searchResults = await VietnamSearchService.shared.search(query: query, near: location.currentCoordinate)
+            }
+            isSearching = false
         }
     }
 
@@ -338,52 +519,6 @@ struct CompanionRootView: View {
                 }
             }
             .disabled(sendingPlaceId != nil)
-        }
-    }
-
-    // MARK: - Tab 2: Offline Packs
-
-    private var offlinePacksTab: some View {
-        NavigationStack {
-            List {
-                Section("Trạng thái kho bản đồ Offline") {
-                    Text(downloader.statusText)
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    Button {
-                        Task { await downloader.fetchManifest() }
-                    } label: {
-                        Label("Kiểm tra bản cập nhật Việt Nam", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(downloader.isLoadingManifest)
-                }
-
-                if let packs = downloader.manifest?.packs {
-                    Section("Các gói bản đồ (Đẩy qua Wi-Fi sang Watch)") {
-                        ForEach(packs) { pack in
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(pack.displayTitle)
-                                        .font(.headline)
-                                    Text("\(pack.file) • \(pack.formattedSize)")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                if downloader.downloadingPackId == pack.id {
-                                    ProgressView()
-                                } else {
-                                    Button("Tải & Đẩy") {
-                                        Task { await downloader.downloadAndPushToWatch(pack) }
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Bản đồ Offline")
         }
     }
 

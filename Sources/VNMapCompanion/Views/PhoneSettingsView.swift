@@ -15,12 +15,14 @@ struct PhoneSettingsView: View {
     @ObservedObject var sync: WatchSyncService
     @ObservedObject var location: PhoneLocationManager
     @ObservedObject var sdkManager: GoogleMapsSDKManager
+    @ObservedObject var downloader: OfflinePackDownloader
     @ObservedObject private var updater = AppUpdateService.shared
 
     @State private var apiKeyDraft: String = ""
     @State private var mapIDDraft: String = ""
     @State private var revealAPIKey: Bool = false
     @State private var isTestingAPI: Bool = false
+    @State private var isSimulatingAlert: Bool = false
     @State private var apiTestStatus: String?
     @State private var apiTestSucceeded: Bool = false
 
@@ -113,7 +115,65 @@ struct PhoneSettingsView: View {
                     Text("Cài BariStore trên iPhone để cài đặt & cập nhật trực tiếp mà không cần máy tính. Thêm nguồn ViệtĐồ 1 lần, mỗi khi có bản mới chỉ cần mở BariStore bấm Cập nhật ngay (hỗ trợ Apple ID miễn phí 0đ, tối ưu 2 App ID iPhone & Apple Watch).")
                 }
 
-                // 1. Cấu hình Google Maps Platform
+                // 1. Cá nhân hóa Bản sắc Việt
+                Section("Cá nhân hóa Bản sắc Việt") {
+                    Picker("Chủ đề bản sắc", selection: $settingsStore.settings.vietTheme) {
+                        Text("Sơn Mài Hoàng Thành (Đỏ vàng son)").tag("sonmai")
+                        Text("Ngọc Bích Hạ Long (Xanh ngọc)").tag("ngocbich")
+                        Text("Đêm Phố Cổ (OLED tối giản)").tag("pho-co")
+                    }
+
+                    HStack {
+                        Text("Tên người lái")
+                        Spacer()
+                        TextField("Tên tài xế", text: $settingsStore.settings.driverName)
+                            .multilineTextAlignment(.trailing)
+                            .foregroundColor(.secondary)
+                    }
+
+                    HStack {
+                        Text("Biển số xe")
+                        Spacer()
+                        TextField("Biển số xe", text: $settingsStore.settings.licensePlate)
+                            .multilineTextAlignment(.trailing)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                // 2. Cảnh báo Tốc độ & Biển báo QCVN 41
+                Section {
+                    Toggle("Đồng hồ tốc độ HUD & biển P.127", isOn: $settingsStore.settings.showSpeedHud)
+                    Toggle("Cảnh báo Camera phạt nguội & Biển báo AI", isOn: $settingsStore.settings.showTrafficSignsHud)
+
+                    Picker("Dung sai tốc độ cảnh báo", selection: $settingsStore.settings.speedToleranceKmh) {
+                        Text("Chuẩn xác (+0 km/h)").tag(0.0)
+                        Text("Thực tế (+3 km/h)").tag(3.0)
+                        Text("Linh hoạt (+5 km/h)").tag(5.0)
+                    }
+
+                    Button {
+                        PhoneHaptics.warning()
+                        isSimulatingAlert = true
+                        Task {
+                            try? await Task.sleep(nanoseconds: 3_000_000_000)
+                            isSimulatingAlert = false
+                        }
+                    } label: {
+                        HStack {
+                            Label(isSimulatingAlert ? "Đang phát cảnh báo thử nghiệm..." : "Nghe thử âm báo & rung vượt tốc", systemImage: "speaker.wave.3.fill")
+                            Spacer()
+                            if isSimulatingAlert {
+                                ProgressView()
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Cảnh báo Tốc độ & Biển báo QCVN 41")
+                } footer: {
+                    Text("Tự động nhận diện biển P.127, biển khu đông dân cư R.420/R.421 và camera giám sát tốc độ chuẩn quy chuẩn kỹ thuật quốc gia QCVN 41:2019/BGTVT.")
+                }
+
+                // 3. Cấu hình Google Maps Platform
                 Section {
                     HStack {
                         Label("Trạng thái SDK", systemImage: sdkManager.isSDKConfigured ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
@@ -197,11 +257,26 @@ struct PhoneSettingsView: View {
                     Text("Khóa API được mã hóa an toàn trong iOS Keychain, không lưu cứng trong mã nguồn. Hãy giới hạn Key theo iOS Bundle ID: com.vietdowatch.app và chỉ bật Maps SDK for iOS, Places API (New), Routes API.")
                 }
 
-                // 2. Hiển thị & Lớp Bản đồ
+                // 4. Hiển thị & Lớp Bản đồ
                 Section("Hiển thị & Lớp Bản đồ") {
                     Picker("Động cơ bản đồ iPhone", selection: $settingsStore.settings.mapEngine) {
                         ForEach(MapEngine.allCases) { engine in
                             Label(engine.displayName, systemImage: engine.symbolName).tag(engine)
+                        }
+                    }
+
+                    NavigationLink {
+                        PhoneOfflinePacksView(downloader: downloader)
+                    } label: {
+                        HStack {
+                            Label("Bản đồ offline Việt Nam", systemImage: "arrow.down.circle.fill")
+                                .foregroundColor(.green)
+                            Spacer()
+                            if let count = downloader.manifest?.packs.count, count > 0 {
+                                Text("\(count) gói khả dụng")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
                         }
                     }
 
