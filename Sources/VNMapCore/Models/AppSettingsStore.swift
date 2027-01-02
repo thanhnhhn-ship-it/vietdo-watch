@@ -160,6 +160,47 @@ public enum VoiceLanguageOption: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+/// 3 cấp độ dẫn đường bằng giọng nói tiếng Việt (v8.1).
+public enum VoiceCoachLevel: String, CaseIterable, Codable, Identifiable {
+    case concise = "concise"      // Xe máy ngắn gọn (tai nghe mũ bảo hiểm)
+    case detailed = "detailed"    // Ô tô chi tiết (làn đường + tên phố + ngã rẽ kế tiếp)
+    case camera300 = "camera300"  // Chỉ cảnh báo Camera phạt nguội, tốc độ & nguy hiểm trước 300m
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .concise: return "Xe máy • Ngắn gọn"
+        case .detailed: return "Ô tô • Chi tiết làn & đường"
+        case .camera300: return "Camera & Biển báo 300m"
+        }
+    }
+
+    public var shortBadge: String {
+        switch self {
+        case .concise: return "Ngắn gọn"
+        case .detailed: return "Chi tiết"
+        case .camera300: return "Cam 300m"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .concise: return "Câu lệnh 2–4 từ dứt khoát cho tai nghe mũ bảo hiểm xe máy."
+        case .detailed: return "Đọc đầy đủ làn đường, tên phố, tốc độ P.127 và ngã rẽ kế tiếp cho ô tô."
+        case .camera300: return "Yên tĩnh trên đường quen; chủ động báo Camera AI, biển cấm & ngập trước 300m."
+        }
+    }
+
+    public var next: VoiceCoachLevel {
+        switch self {
+        case .concise: return .detailed
+        case .detailed: return .camera300
+        case .camera300: return .concise
+        }
+    }
+}
+
 /// Gói cấu hình có thể tuần tự hóa để đồng bộ giữa iPhone và Apple Watch.
 public struct SyncedAppSettingsPayload: Codable, Equatable {
     public var mapEngine: MapEngine
@@ -186,12 +227,110 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
     public var voiceGuidanceEnabled: Bool
     public var voiceSpeechRate: Double
     public var voiceLanguage: VoiceLanguageOption
+    public var voiceCoachLevel: VoiceCoachLevel
+    public var enduranceBatteryMode: Bool
     public var hapticFeedbackEnabled: Bool
     public var announceDistanceThresholds: Bool
 
     public var watchMapTheme: MapTheme
     public var valhallaURLString: String
     public var cdnBaseURLString: String
+
+    public init(
+        mapEngine: MapEngine,
+        googleMapType: GoogleMapDisplayType,
+        mapColorScheme: MapColorSchemePreference,
+        showTrafficLayer: Bool,
+        show3DBuildings: Bool,
+        showCompass: Bool,
+        enableTiltRotateGestures: Bool,
+        showSovereigntyLabels: Bool,
+        defaultTravelMode: TravelMode,
+        routingProvider: RoutingProvider,
+        trafficAwareRouting: Bool,
+        avoidTolls: Bool,
+        avoidHighways: Bool,
+        avoidFerries: Bool,
+        distanceUnit: DistanceUnit,
+        autoRerouteEnabled: Bool,
+        rerouteThresholdMeters: Double,
+        keepScreenAwake: Bool,
+        autoSendRouteToWatch: Bool,
+        voiceGuidanceEnabled: Bool,
+        voiceSpeechRate: Double,
+        voiceLanguage: VoiceLanguageOption,
+        voiceCoachLevel: VoiceCoachLevel = .concise,
+        enduranceBatteryMode: Bool = false,
+        hapticFeedbackEnabled: Bool,
+        announceDistanceThresholds: Bool,
+        watchMapTheme: MapTheme,
+        valhallaURLString: String,
+        cdnBaseURLString: String
+    ) {
+        self.mapEngine = mapEngine
+        self.googleMapType = googleMapType
+        self.mapColorScheme = mapColorScheme
+        self.showTrafficLayer = showTrafficLayer
+        self.show3DBuildings = show3DBuildings
+        self.showCompass = showCompass
+        self.enableTiltRotateGestures = enableTiltRotateGestures
+        self.showSovereigntyLabels = showSovereigntyLabels
+        self.defaultTravelMode = defaultTravelMode
+        self.routingProvider = routingProvider
+        self.trafficAwareRouting = trafficAwareRouting
+        self.avoidTolls = avoidTolls
+        self.avoidHighways = avoidHighways
+        self.avoidFerries = avoidFerries
+        self.distanceUnit = distanceUnit
+        self.autoRerouteEnabled = autoRerouteEnabled
+        self.rerouteThresholdMeters = rerouteThresholdMeters
+        self.keepScreenAwake = keepScreenAwake
+        self.autoSendRouteToWatch = autoSendRouteToWatch
+        self.voiceGuidanceEnabled = voiceGuidanceEnabled
+        self.voiceSpeechRate = voiceSpeechRate
+        self.voiceLanguage = voiceLanguage
+        self.voiceCoachLevel = voiceCoachLevel
+        self.enduranceBatteryMode = enduranceBatteryMode
+        self.hapticFeedbackEnabled = hapticFeedbackEnabled
+        self.announceDistanceThresholds = announceDistanceThresholds
+        self.watchMapTheme = watchMapTheme
+        self.valhallaURLString = valhallaURLString
+        self.cdnBaseURLString = cdnBaseURLString
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = SyncedAppSettingsPayload.default
+        mapEngine = try c.decodeIfPresent(MapEngine.self, forKey: .mapEngine) ?? d.mapEngine
+        googleMapType = try c.decodeIfPresent(GoogleMapDisplayType.self, forKey: .googleMapType) ?? d.googleMapType
+        mapColorScheme = try c.decodeIfPresent(MapColorSchemePreference.self, forKey: .mapColorScheme) ?? d.mapColorScheme
+        showTrafficLayer = try c.decodeIfPresent(Bool.self, forKey: .showTrafficLayer) ?? d.showTrafficLayer
+        show3DBuildings = try c.decodeIfPresent(Bool.self, forKey: .show3DBuildings) ?? d.show3DBuildings
+        showCompass = try c.decodeIfPresent(Bool.self, forKey: .showCompass) ?? d.showCompass
+        enableTiltRotateGestures = try c.decodeIfPresent(Bool.self, forKey: .enableTiltRotateGestures) ?? d.enableTiltRotateGestures
+        showSovereigntyLabels = try c.decodeIfPresent(Bool.self, forKey: .showSovereigntyLabels) ?? d.showSovereigntyLabels
+        defaultTravelMode = try c.decodeIfPresent(TravelMode.self, forKey: .defaultTravelMode) ?? d.defaultTravelMode
+        routingProvider = try c.decodeIfPresent(RoutingProvider.self, forKey: .routingProvider) ?? d.routingProvider
+        trafficAwareRouting = try c.decodeIfPresent(Bool.self, forKey: .trafficAwareRouting) ?? d.trafficAwareRouting
+        avoidTolls = try c.decodeIfPresent(Bool.self, forKey: .avoidTolls) ?? d.avoidTolls
+        avoidHighways = try c.decodeIfPresent(Bool.self, forKey: .avoidHighways) ?? d.avoidHighways
+        avoidFerries = try c.decodeIfPresent(Bool.self, forKey: .avoidFerries) ?? d.avoidFerries
+        distanceUnit = try c.decodeIfPresent(DistanceUnit.self, forKey: .distanceUnit) ?? d.distanceUnit
+        autoRerouteEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoRerouteEnabled) ?? d.autoRerouteEnabled
+        rerouteThresholdMeters = try c.decodeIfPresent(Double.self, forKey: .rerouteThresholdMeters) ?? d.rerouteThresholdMeters
+        keepScreenAwake = try c.decodeIfPresent(Bool.self, forKey: .keepScreenAwake) ?? d.keepScreenAwake
+        autoSendRouteToWatch = try c.decodeIfPresent(Bool.self, forKey: .autoSendRouteToWatch) ?? d.autoSendRouteToWatch
+        voiceGuidanceEnabled = try c.decodeIfPresent(Bool.self, forKey: .voiceGuidanceEnabled) ?? d.voiceGuidanceEnabled
+        voiceSpeechRate = try c.decodeIfPresent(Double.self, forKey: .voiceSpeechRate) ?? d.voiceSpeechRate
+        voiceLanguage = try c.decodeIfPresent(VoiceLanguageOption.self, forKey: .voiceLanguage) ?? d.voiceLanguage
+        voiceCoachLevel = try c.decodeIfPresent(VoiceCoachLevel.self, forKey: .voiceCoachLevel) ?? d.voiceCoachLevel
+        enduranceBatteryMode = try c.decodeIfPresent(Bool.self, forKey: .enduranceBatteryMode) ?? d.enduranceBatteryMode
+        hapticFeedbackEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackEnabled) ?? d.hapticFeedbackEnabled
+        announceDistanceThresholds = try c.decodeIfPresent(Bool.self, forKey: .announceDistanceThresholds) ?? d.announceDistanceThresholds
+        watchMapTheme = try c.decodeIfPresent(MapTheme.self, forKey: .watchMapTheme) ?? d.watchMapTheme
+        valhallaURLString = try c.decodeIfPresent(String.self, forKey: .valhallaURLString) ?? d.valhallaURLString
+        cdnBaseURLString = try c.decodeIfPresent(String.self, forKey: .cdnBaseURLString) ?? d.cdnBaseURLString
+    }
 
     public static let `default` = SyncedAppSettingsPayload(
         mapEngine: .appleVector,
@@ -216,6 +355,8 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
         voiceGuidanceEnabled: true,
         voiceSpeechRate: 1.04,
         voiceLanguage: .vietnamese,
+        voiceCoachLevel: .concise,
+        enduranceBatteryMode: false,
         hapticFeedbackEnabled: true,
         announceDistanceThresholds: true,
         watchMapTheme: .vectorNative,

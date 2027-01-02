@@ -12,8 +12,11 @@ public final class WatchLocationManager: NSObject, ObservableObject {
     @Published public var altitudeMeters: Double = 0.0
     @Published public var hasGPSFix: Bool = false
     @Published public var authorizationStatus: CLAuthorizationStatus = .notDetermined
+    @Published public var batteryPercent: Int = 85
+    @Published public var activePowerLabel: String = EnduranceGPSProfile.normal.label
 
     private let manager = CLLocationManager()
+    private var currentProfile: EnduranceGPSProfile = .normal
 
     public override init() {
         super.init()
@@ -21,6 +24,15 @@ public final class WatchLocationManager: NSObject, ObservableObject {
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.distanceFilter = 3
         authorizationStatus = manager.authorizationStatus
+        WKInterfaceDevice.current().isBatteryMonitoringEnabled = true
+        refreshBatteryPercent()
+    }
+
+    public func refreshBatteryPercent() {
+        let raw = WKInterfaceDevice.current().batteryLevel
+        if raw >= 0 {
+            batteryPercent = max(1, min(100, Int((raw * 100).rounded())))
+        }
     }
 
     public func requestPermissionAndStart() {
@@ -33,11 +45,29 @@ public final class WatchLocationManager: NSObject, ObservableObject {
     public func setNavigationBackgroundMode(_ active: Bool) {
         manager.allowsBackgroundLocationUpdates = active
         if active {
-            manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+            manager.desiredAccuracy = currentProfile.useBestForNavigation
+                ? kCLLocationAccuracyBestForNavigation
+                : kCLLocationAccuracyNearestTenMeters
+            manager.distanceFilter = currentProfile.distanceFilterMeters
             manager.startUpdatingLocation()
         } else {
+            currentProfile = .normal
+            activePowerLabel = EnduranceGPSProfile.normal.label
             manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+            manager.distanceFilter = 10
         }
+    }
+
+    /// Tự động điều chỉnh độ chính xác & bước lọc GPS theo Chế độ Đi phượt tiết kiệm pin (v8.1).
+    public func applyEnduranceProfile(_ profile: EnduranceGPSProfile) {
+        refreshBatteryPercent()
+        guard profile != currentProfile else { return }
+        currentProfile = profile
+        activePowerLabel = profile.label
+        manager.desiredAccuracy = profile.useBestForNavigation
+            ? kCLLocationAccuracyBestForNavigation
+            : kCLLocationAccuracyNearestTenMeters
+        manager.distanceFilter = profile.distanceFilterMeters
     }
 }
 

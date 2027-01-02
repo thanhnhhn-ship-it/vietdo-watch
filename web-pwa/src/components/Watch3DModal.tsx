@@ -49,7 +49,9 @@ import {
   type RoadAlertItem,
   type RoadSpeedIntel,
   type TravelMode,
+  type VoiceCoachLevel,
 } from '../types';
+import { nextVoiceCoachLevel, VOICE_COACH_LEVELS } from '../utils/voiceCoach';
 
 type WatchTab = 'moto' | 'map' | 'voice' | 'favorites';
 
@@ -78,6 +80,8 @@ interface Watch3DModalProps {
   onSaveParkedPlace: () => PlaceItem;
   onSaveFavorite: (label?: string) => PlaceItem;
   onRemoveFavorite: (id: string) => void;
+  onChangeVoiceLevel?: (level: VoiceCoachLevel) => void;
+  onToggleEndurance?: () => void;
   onClose: () => void;
 }
 
@@ -179,6 +183,8 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
   onSaveParkedPlace,
   onSaveFavorite,
   onRemoveFavorite,
+  onChangeVoiceLevel,
+  onToggleEndurance,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<WatchTab>('moto');
@@ -434,6 +440,8 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           etaText,
           alertText,
           alertLevel,
+          voiceLevel: settings.voiceCoachLevel,
+          enduranceMode: settings.enduranceBatteryMode,
           hasGuidance,
           showSignal: showTurnSignal,
           isOverspeed,
@@ -442,7 +450,7 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
       }).catch(() => {});
     };
     pushBridge();
-    const id = window.setInterval(pushBridge, 2000);
+    const id = window.setInterval(pushBridge, settings.enduranceBatteryMode ? 4500 : 2000);
     return () => window.clearInterval(id);
   }, [
     watchSyncCode,
@@ -465,6 +473,8 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
     nearestPriority,
     weather,
     settings.distanceUnit,
+    settings.voiceCoachLevel,
+    settings.enduranceBatteryMode,
   ]);
 
   function shareWatchLiveLink() {
@@ -688,8 +698,8 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
           <div className="watch-modal-title-row">
             <DongSonCrestSvg size={24} />
             <div>
-              <h3>Apple Watch Ultra • v8.0</h3>
-              <p>Làn đường • La bàn Beeline • Backtrack • Đồng bộ Watch 0đ</p>
+              <h3>Apple Watch Ultra • v8.1</h3>
+              <p>Giọng nói 3 cấp • Pin Phượt • Làn đường • Đồng bộ 0đ</p>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng xem Apple Watch Moto HUD">
@@ -1349,6 +1359,36 @@ export const Watch3DModal: React.FC<Watch3DModalProps> = ({
             onClick={shareWatchLiveLink}
           >
             <Share2 size={12} /> Gửi Watch
+          </button>
+        </div>
+
+        {/* Thanh điều khiển đột phá v8.1: Giọng nói 3 cấp độ & Chế độ Đi phượt tiết kiệm pin */}
+        <div className="watch-modal-footer" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 6 }}>
+          <button
+            type="button"
+            className="btn-secondary watch-sun-btn"
+            onClick={() => {
+              const nextLvl = nextVoiceCoachLevel(settings.voiceCoachLevel);
+              onChangeVoiceLevel?.(nextLvl);
+              speakGuidance(VOICE_COACH_LEVELS[nextLvl].sampleVi, { ...settings, voiceCoachLevel: nextLvl }, true);
+              flashWatchNotice(`🔊 ${VOICE_COACH_LEVELS[nextLvl].shortLabel}`);
+            }}
+          >
+            <Volume2 size={13} /> Giọng: {VOICE_COACH_LEVELS[settings.voiceCoachLevel].shortLabel}
+          </button>
+          <button
+            type="button"
+            className={`btn-secondary watch-awake-btn ${settings.enduranceBatteryMode ? 'active' : ''}`}
+            onClick={() => {
+              onToggleEndurance?.();
+              flashWatchNotice(
+                settings.enduranceBatteryMode
+                  ? '⚡ Tắt Phượt • GPS 100%'
+                  : '🔋 Bật Phượt tiết kiệm pin (~2x)'
+              );
+            }}
+          >
+            🔋 {settings.enduranceBatteryMode ? 'Phượt: BẬT' : 'Phượt tiết kiệm'}
           </button>
         </div>
 

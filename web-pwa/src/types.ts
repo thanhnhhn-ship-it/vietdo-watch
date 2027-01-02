@@ -4,6 +4,7 @@ export type TravelMode = 'motorbike' | 'car' | 'bicycle' | 'walking';
 export type RoutingProvider = 'auto_smart' | 'google_routes' | 'valhalla_vn';
 export type DistanceUnit = 'metric' | 'imperial';
 export type VoiceLanguage = 'vi-VN' | 'en-US';
+export type VoiceCoachLevel = 'concise' | 'detailed' | 'camera300';
 export type VietThemeId = 'son_mai' | 'ngoc_bich' | 'pho_co_oled';
 
 export interface LatLng {
@@ -168,7 +169,9 @@ export interface AppSettings {
   autoRerouteEnabled: boolean;
   rerouteThresholdMeters: number;
   keepScreenAwake: boolean;
+  enduranceBatteryMode: boolean;
   voiceGuidanceEnabled: boolean;
+  voiceCoachLevel: VoiceCoachLevel;
   voiceLanguage: VoiceLanguage;
   voiceSpeechRate: number;
   announceDistanceThresholds: boolean;
@@ -208,7 +211,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoRerouteEnabled: true,
   rerouteThresholdMeters: 55,
   keepScreenAwake: true,
+  enduranceBatteryMode: false,
   voiceGuidanceEnabled: true,
+  voiceCoachLevel: 'concise',
   voiceLanguage: 'vi-VN',
   voiceSpeechRate: 1.04,
   announceDistanceThresholds: true,

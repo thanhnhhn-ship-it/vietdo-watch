@@ -508,13 +508,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) => patch('keepScreenAwake', e.target.checked)}
               />
             </label>
+
+            <label className="toggle-row">
+              <span>🔋 Chế độ Đi phượt tiết kiệm pin (Endurance)</span>
+              <input
+                type="checkbox"
+                checked={settings.enduranceBatteryMode}
+                onChange={(e) => patch('enduranceBatteryMode', e.target.checked)}
+              />
+            </label>
+            <p className="hint-text" style={{ marginTop: -4 }}>
+              Giảm tần số GPS &amp; làm mới nền trên đường dài, tự bật lại độ nét cao khi sát ngã rẽ — kéo dài ~2x thời lượng pin iPhone &amp; Apple Watch.
+            </p>
           </section>
 
-          {/* 4. Giọng nói chỉ đường */}
+          {/* 4. Giọng nói chỉ đường 3 cấp độ (v8.1) */}
           <section className="settings-card">
             <div className="card-title-row">
               <Volume2 size={18} />
-              <h3>Giọng nói Chỉ đường</h3>
+              <h3>Giọng nói Chỉ đường 3 Cấp độ</h3>
             </div>
 
             <label className="toggle-row">
@@ -525,6 +537,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) => patch('voiceGuidanceEnabled', e.target.checked)}
               />
             </label>
+
+            <label className="field-label">
+              Cấp độ giọng nói tiếng Việt (v8.1)
+              <select
+                value={settings.voiceCoachLevel}
+                onChange={(e) => patch('voiceCoachLevel', e.target.value as AppSettings['voiceCoachLevel'])}
+              >
+                <option value="concise">Cấp 1: Xe máy • Ngắn gọn (Tai nghe mũ BH)</option>
+                <option value="detailed">Cấp 2: Ô tô • Chi tiết làn &amp; tên phố</option>
+                <option value="camera300">Cấp 3: Camera &amp; Biển báo trước 300m</option>
+              </select>
+            </label>
+            <p className="hint-text" style={{ marginTop: -4 }}>
+              {settings.voiceCoachLevel === 'concise'
+                ? 'Câu lệnh 2–4 từ dứt khoát ("100m, xi-nhan, rẽ phải") tối ưu cho tai nghe mũ bảo hiểm.'
+                : settings.voiceCoachLevel === 'detailed'
+                  ? 'Đọc đầy đủ làn đường, tên phố, ngã rẽ kế tiếp và tốc độ P.127 cho người lái ô tô.'
+                  : 'Yên tĩnh trên đường quen; chủ động báo Camera phạt nguội, biển cấm P.104/P.127 & điểm ngập trước 300m.'}
+            </p>
 
             <label className="field-label">
               Ngôn ngữ giọng đọc
@@ -561,17 +592,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               className="btn-secondary"
               type="button"
-              onClick={() =>
-                speakGuidance(
-                  settings.voiceLanguage === 'vi-VN'
-                    ? 'Sau 100 mét, rẽ phải vào đường Đinh Tiên Hoàng.'
-                    : 'In 100 meters, turn right onto Dinh Tien Hoang Street.',
-                  settings,
-                  true
-                )
-              }
+              onClick={() => {
+                const sample =
+                  settings.voiceLanguage === 'en-US'
+                    ? 'In 100 meters, turn right onto Dinh Tien Hoang Street.'
+                    : settings.voiceCoachLevel === 'concise'
+                      ? '100 mét, xi-nhan, rẽ phải.'
+                      : settings.voiceCoachLevel === 'detailed'
+                        ? 'Còn 200 mét, đi vào làn phải để rẽ phải vào đường Đinh Tiên Hoàng, sau đó đi thẳng, giới hạn 50 ki lô mét trên giờ.'
+                        : 'Cảnh báo! Phía trước 300 mét có camera phạt nguội, tốc độ tối đa 50 ki lô mét trên giờ.';
+                speakGuidance(sample, settings, true);
+              }}
             >
-              Nghe thử giọng đọc chỉ đường
+              Nghe thử cấp độ giọng nói đang chọn
             </button>
           </section>
 
@@ -699,7 +732,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="settings-card">
             <h3>Giới thiệu &amp; Bản quyền</h3>
             <p className="hint-text">
-              <strong>ViệtĐồ 3D v8.0 • WatchOS Ultra Pro</strong> — Ô tô • Xe máy • Xe đạp • Đi bộ, Watch Live HUD 0đ, Backtrack &amp; Fold 6 Car Cockpit.
+              <strong>ViệtĐồ 3D v8.1 • WatchOS Ultra Pro</strong> — Giọng nói tiếng Việt 3 cấp độ (Xe máy / Ô tô / Camera 300m), Chế độ Đi phượt tiết kiệm pin, Watch Live HUD 0đ &amp; Fold 6 Car Cockpit.
               <br />
               Bản quyền tác giả: <strong>Phạm Ngọc Thanh (Agribank)</strong>.
               <br />

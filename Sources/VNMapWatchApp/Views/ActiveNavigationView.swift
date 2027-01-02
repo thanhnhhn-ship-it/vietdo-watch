@@ -31,6 +31,9 @@ struct ActiveNavigationView: View {
     @State private var rainGuardEnabled: Bool = false
     @State private var sunlightHighContrast: Bool = false
     @State private var autoSpeedZoomEnabled: Bool = true
+    @State private var voiceCoachLevel: VoiceCoachLevel = AppSettingsStore.shared.settings.voiceCoachLevel
+    @State private var enduranceMode: Bool = AppSettingsStore.shared.settings.enduranceBatteryMode
+    @State private var lastRoadIntelRefresh: Date = .distantPast
     @State private var last300mStep: Int = -1
     @State private var last120mStep: Int = -1
     @State private var last35mStep: Int = -1
@@ -178,11 +181,19 @@ struct ActiveNavigationView: View {
             tripComputer.startNewTrip()
             breadcrumbRecorder.reset()
             breadcrumbRecorder.record(locationManager.currentCoordinate)
+            let initialProfile = EndurancePowerController.evaluate(
+                enduranceEnabled: enduranceMode,
+                distanceToNextTurnMeters: distanceToNextTurnMeters,
+                speedKmh: locationManager.speedKmh,
+                batteryPercent: locationManager.batteryPercent
+            )
+            locationManager.applyEnduranceProfile(initialProfile)
             locationManager.setNavigationBackgroundMode(true)
             WatchAlwaysOnSessionManager.shared.startIfNeeded()
             VietnameseVoiceGuide.shared.configureHelmetAudioSession()
+            lastRoadIntelRefresh = Date()
             roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate)
-            announceCurrentStep()
+            announceCurrentStep(manual: true)
         }
         .onDisappear {
             locationManager.setNavigationBackgroundMode(false)
@@ -190,19 +201,36 @@ struct ActiveNavigationView: View {
         }
         .onChange(of: locationManager.currentCoordinate.latitude) { _, _ in
             handleLocationTick()
-            roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate)
+            let profile = EndurancePowerController.evaluate(
+                enduranceEnabled: enduranceMode,
+                distanceToNextTurnMeters: distanceToNextTurnMeters,
+                speedKmh: locationManager.speedKmh,
+                batteryPercent: locationManager.batteryPercent
+            )
+            locationManager.applyEnduranceProfile(profile)
+            if Date().timeIntervalSince(lastRoadIntelRefresh) >= profile.roadIntelRefreshSeconds {
+                lastRoadIntelRefresh = Date()
+                roadIntelService.refreshIfNeeded(at: locationManager.currentCoordinate)
+            }
         }
     }
 
-    // MARK: - Always-On OLED & Tiết kiệm pin (<15%): nhìn lướt 0.4s
+    // MARK: - Always-On OLED & Tiết kiệm pin (<15% / Chế độ Phượt): nhìn lướt 0.4s
     private var alwaysOnOLEDView: some View {
-        TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+        let estHours = EndurancePowerController.estimatedRemainingHours(
+            batteryPercent: locationManager.batteryPercent,
+            enduranceEnabled: enduranceMode || isLowBatteryMode
+        )
+        return TimelineView(.periodic(from: .now, by: enduranceMode ? 3.0 : 1.0)) { _ in
             VStack(spacing: 5) {
                 HStack(spacing: 4) {
-                    Circle().fill(isLowBatteryMode ? Color.orange : Color.green).frame(width: 6, height: 6)
-                    Text(isLowBatteryMode ? "⚡ TIẾT KIỆM PIN • v8.0" : "VIỆTĐỒ ULTRA • LUÔN SÁNG")
-                        .font(.system(size: 8.5, weight: .heavy))
+                    Circle().fill((isLowBatteryMode || enduranceMode) ? Color.orange : Color.green).frame(width: 6, height: 6)
+                    Text((isLowBatteryMode || enduranceMode)
+                        ? String(format: "🔋 PHƯỢT %d%% (~%.1fh) • %@", locationManager.batteryPercent, estHours, voiceCoachLevel.shortBadge.uppercased())
+                        : "VIỆTĐỒ ULTRA v8.1 • \(voiceCoachLevel.shortBadge.uppercased())")
+                        .font(.system(size: 8.2, weight: .heavy))
                         .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
+                        .lineLimit(1)
                 }
 
                 Image(systemName: activeStep.maneuver.symbolName)
@@ -858,7 +886,7 @@ struct ActiveNavigationView: View {
 
                     Button {
                         WKInterfaceDevice.current().play(.click)
-                        announceCurrentStep()
+                        announceCurrentStep(manual: true)
                     } label: {
                         VStack(spacing: 2) {
                             Image(systemName: "arrow.clockwise")
@@ -868,6 +896,61 @@ struct ActiveNavigationView: View {
                     }
                     .buttonStyle(.bordered)
                     .tint(.green)
+                }
+
+                // Chuyển nhanh 3 cấp độ giọng nói tiếng Việt (Ngắn gọn / Chi tiết / Camera 300m)
+                Button {
+                    WKInterfaceDevice.current().play(.directionUp)
+                    voiceCoachLevel = voiceCoachLevel.next
+                    AppSettingsStore.shared.settings.voiceCoachLevel = voiceCoachLevel
+                    actionFeedback = "Giọng nói: \(voiceCoachLevel.displayName)"
+                    VietnameseVoiceGuide.shared.speak("Chế độ giọng nói \(voiceCoachLevel.displayName).")
+                } label: {
+                    HStack {
+                        Image(systemName: "waveform.circle.fill").foregroundColor(.yellow)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Giọng nói 3 cấp").font(.system(size: 10.5, weight: .bold))
+                            Text(voiceCoachLevel.displayName)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundColor(.yellow)
+                        }
+                        Spacer()
+                        Text("Đổi").font(.system(size: 9.5, weight: .heavy)).foregroundColor(.cyan)
+                    }
+                }
+
+                // Chế độ Đi phượt tiết kiệm pin dài ngày (Endurance Battery Saver)
+                Toggle(isOn: Binding(
+                    get: { enduranceMode },
+                    set: { newVal in
+                        enduranceMode = newVal
+                        AppSettingsStore.shared.settings.enduranceBatteryMode = newVal
+                        let profile = EndurancePowerController.evaluate(
+                            enduranceEnabled: newVal,
+                            distanceToNextTurnMeters: distanceToNextTurnMeters,
+                            speedKmh: locationManager.speedKmh,
+                            batteryPercent: locationManager.batteryPercent
+                        )
+                        locationManager.applyEnduranceProfile(profile)
+                        let hrs = EndurancePowerController.estimatedRemainingHours(
+                            batteryPercent: locationManager.batteryPercent,
+                            enduranceEnabled: newVal
+                        )
+                        actionFeedback = newVal
+                            ? String(format: "🔋 Bật Phượt: ~%.1f giờ pin", hrs)
+                            : "⚡ Tắt tiết kiệm pin • 100% GPS"
+                    }
+                )) {
+                    let hrs = EndurancePowerController.estimatedRemainingHours(
+                        batteryPercent: locationManager.batteryPercent,
+                        enduranceEnabled: enduranceMode
+                    )
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("🔋 Phượt tiết kiệm pin").font(.system(size: 11, weight: .bold))
+                        Text(String(format: "Pin %d%% • Ước tính ~%.1f giờ", locationManager.batteryPercent, hrs))
+                            .font(.system(size: 9))
+                            .foregroundColor(enduranceMode ? .green : .secondary)
+                    }
                 }
 
                 Toggle(isOn: $autoSpeedZoomEnabled) {
@@ -1014,41 +1097,67 @@ struct ActiveNavigationView: View {
             }
         }
 
-        // 2. Cảnh báo vượt tốc độ P.127
+        // 2. Cảnh báo vượt tốc độ P.127 theo cấp độ giọng nói
         if isOverspeed && Date().timeIntervalSince(lastOverspeedSpokenTime) > 15 {
             lastOverspeedSpokenTime = Date()
             HapticTurnEngine.shared.playOverspeedAlert()
-            VietnameseVoiceGuide.shared.speak("Cảnh báo! Vượt quá giới hạn \(activeSpeedLimit) ki lô mét trên giờ.")
+            let prompt = VietnameseVoiceCoach.overspeedPrompt(
+                currentKmh: Int(locationManager.speedKmh.rounded()),
+                limitKmh: activeSpeedLimit,
+                level: voiceCoachLevel
+            )
+            VietnameseVoiceGuide.shared.speak(prompt)
         }
 
-        // 3. Cảnh báo Camera AI / P.104 / P.110a / Ngập úng phía trước
-        if let hit = roadIntelService.priorityMotoAlert(from: coord, maxMeters: 350),
-           ["camera", "no_motorbike", "no_bicycle", "flood"].contains(hit.alert.kind),
+        // 3. Cảnh báo chủ động trước 300m: Camera AI / P.127 / P.104 / P.110a / Ngập úng / Ùn tắc / Đường sắt
+        let safetyKinds: Set<String> = voiceCoachLevel == .camera300
+            ? ["camera", "speed_sign", "no_motorbike", "no_bicycle", "flood", "traffic_jam", "railway", "school_zone"]
+            : ["camera", "no_motorbike", "no_bicycle", "flood", "traffic_jam"]
+        if let hit = roadIntelService.priorityMotoAlert(from: coord, maxMeters: 320),
+           safetyKinds.contains(hit.alert.kind),
            lastCameraSpokenId != hit.alert.id {
             lastCameraSpokenId = hit.alert.id
             HapticTurnEngine.shared.playCameraOrDangerAlert()
-            if hit.alert.kind == "no_motorbike" {
-                VietnameseVoiceGuide.shared.speak("Cảnh báo khẩn! Phía trước có đường cấm xe máy.")
-            } else if hit.alert.kind == "no_bicycle" {
-                VietnameseVoiceGuide.shared.speak("Chú ý! Phía trước cấm xe đạp, vui lòng đi đường gom.")
-            } else if hit.alert.kind == "flood" {
-                VietnameseVoiceGuide.shared.speak("Chú ý! Cộng đồng vừa báo điểm ngập úng cách \(Int(hit.distance)) mét.")
-            } else {
-                VietnameseVoiceGuide.shared.speak("Chú ý! Phía trước \(Int(hit.distance)) mét có camera phạt nguội.")
-            }
+            let msg = VietnameseVoiceCoach.safetyAlertPrompt(
+                kind: hit.alert.kind,
+                title: hit.alert.title,
+                distanceMeters: hit.distance,
+                speedLimitKmh: hit.alert.speedLimitKmh,
+                level: voiceCoachLevel
+            )
+            VietnameseVoiceGuide.shared.speak(msg)
         }
 
-        // 4. Rung & Đọc 3 mốc thông minh (300m • 120m bật xi-nhan • 35m rẽ ngay)
+        // 4. Rung & Đọc 3 mốc thông minh theo 3 cấp độ giọng nói (300m • 120m bật xi-nhan • 35m rẽ ngay)
         if dist <= 300 && dist > 140 && last300mStep != currentStepIndex {
             last300mStep = currentStepIndex
-            VietnameseVoiceGuide.shared.speak("Sau 300 mét, \(activeStep.instruction)")
+            if let text = VietnameseVoiceCoach.turnPrompt(
+                level: voiceCoachLevel,
+                step: activeStep,
+                nextStep: nextStepPreview,
+                distanceMeters: 300,
+                speedLimitKmh: activeSpeedLimit,
+                mode: currentRoute.mode,
+                includeTurnSignal: false
+            ) {
+                VietnameseVoiceGuide.shared.speak(text)
+            }
         }
 
         if dist <= 120 && last120mStep != currentStepIndex {
             last120mStep = currentStepIndex
             HapticTurnEngine.shared.play(for: activeStep.maneuver)
-            let signalNote = shouldShowTurnSignalCue ? "bật xi-nhan, " : ""
-            VietnameseVoiceGuide.shared.speak("Sau \(Int(dist)) mét, \(signalNote)\(activeStep.instruction)")
+            if let text = VietnameseVoiceCoach.turnPrompt(
+                level: voiceCoachLevel,
+                step: activeStep,
+                nextStep: nextStepPreview,
+                distanceMeters: dist,
+                speedLimitKmh: activeSpeedLimit,
+                mode: currentRoute.mode,
+                includeTurnSignal: shouldShowTurnSignalCue
+            ) {
+                VietnameseVoiceGuide.shared.speak(text)
+            }
         }
 
         if dist <= 35 && last35mStep != currentStepIndex {
@@ -1099,7 +1208,7 @@ struct ActiveNavigationView: View {
                 last120mStep = -1
                 last35mStep = -1
                 selectedPage = 0
-                announceCurrentStep()
+                announceCurrentStep(manual: true)
             } else {
                 actionFeedback = "Không tìm thấy \(query) gần đây"
             }
@@ -1134,13 +1243,24 @@ struct ActiveNavigationView: View {
             last120mStep = -1
             last35mStep = -1
             isRerouting = false
-            announceCurrentStep()
+            announceCurrentStep(manual: true)
         }
     }
 
-    private func announceCurrentStep() {
+    private func announceCurrentStep(manual: Bool = false) {
         HapticTurnEngine.shared.play(for: activeStep.maneuver)
-        VietnameseVoiceGuide.shared.speak(activeStep.instruction)
+        if let text = VietnameseVoiceCoach.turnPrompt(
+            level: voiceCoachLevel,
+            step: activeStep,
+            nextStep: nextStepPreview,
+            distanceMeters: distanceToNextTurnMeters,
+            speedLimitKmh: activeSpeedLimit,
+            mode: currentRoute.mode,
+            includeTurnSignal: shouldShowTurnSignalCue,
+            isManualRepeat: manual
+        ) {
+            VietnameseVoiceGuide.shared.speak(text)
+        }
     }
 
     private func stopAndExit() {

@@ -58,7 +58,14 @@ import {
   type RouteCorridorSummary,
   type RouteStepItem,
   type TravelMode,
+  type VoiceCoachLevel,
 } from './types';
+import {
+  buildVoiceCoachOverspeedPrompt,
+  buildVoiceCoachSafetyAlert,
+  buildVoiceCoachTurnPrompt,
+  VOICE_COACH_LEVELS,
+} from './utils/voiceCoach';
 
 const SETTINGS_STORAGE_KEY = 'vietdo_gnav_settings_v21';
 const HOME_STORAGE_KEY = 'vietdo_gnav_home_v21';
@@ -218,7 +225,9 @@ export function App() {
     effectiveSpeedLimitKmh > 0 &&
     activeSpeedKmh > effectiveSpeedLimitKmh + Math.max(0, settings.speedToleranceKmh);
 
-  // Cảnh báo giọng nói tiếng Việt khi vượt tốc độ (giới hạn 12 giây/lần để không làm phiền)
+  const lastSafetyAlertIdRef = useRef<string>('');
+
+  // Cảnh báo giọng nói tiếng Việt khi vượt tốc độ theo 3 cấp độ (giới hạn 12 giây/lần để không làm phiền)
   useEffect(() => {
     if (!isOverspeed && !isMotoOnExpressway) return;
     if (!settings.speedVoiceWarningEnabled || isMuted) return;
@@ -235,12 +244,12 @@ export function App() {
       );
     } else {
       speakGuidance(
-        `Cảnh báo! Bạn đang đi ${Math.round(activeSpeedKmh)} ki-lô-mét trên giờ, vượt giới hạn ${effectiveSpeedLimitKmh}. Vui lòng giảm tốc độ.`,
+        buildVoiceCoachOverspeedPrompt(activeSpeedKmh, effectiveSpeedLimitKmh, settings.voiceCoachLevel),
         settings,
         true
       );
     }
-  }, [isOverspeed, isMotoOnExpressway, activeSpeedKmh, effectiveSpeedLimitKmh, travelMode]);
+  }, [isOverspeed, isMotoOnExpressway, activeSpeedKmh, effectiveSpeedLimitKmh, travelMode, settings.voiceCoachLevel]);
 
   const nearbySigns = useMemo<NearbySignDisplay[]>(() => {
     const refCoord = userLocation ?? center;
@@ -267,6 +276,23 @@ export function App() {
       .sort((a, b) => a.distanceMeters * priorityWeight[a.alert.kind] - b.distanceMeters * priorityWeight[b.alert.kind])
       .slice(0, 4);
   }, [roadAlerts, userLocation?.lat, userLocation?.lng, center.lat, center.lng, travelMode]);
+
+  // Cảnh báo giọng nói chủ động trước 300m: Camera AI phạt nguội, Biển tốc độ P.127, Cấm xe máy/đạp, Ngập, Ùn tắc (v8.1)
+  useEffect(() => {
+    if (!settings.voiceGuidanceEnabled || isMuted || !userLocation) return;
+    const allowedKinds: RoadAlertItem['kind'][] =
+      settings.voiceCoachLevel === 'camera300'
+        ? ['camera', 'speed_sign', 'no_motorbike', 'no_bicycle', 'flood', 'traffic_jam', 'railway', 'school_zone']
+        : ['camera', 'no_motorbike', 'no_bicycle', 'flood', 'traffic_jam'];
+    const hit = nearbySigns.find((s) => s.distanceMeters <= 320 && allowedKinds.includes(s.alert.kind));
+    if (!hit || lastSafetyAlertIdRef.current === hit.alert.id) return;
+    lastSafetyAlertIdRef.current = hit.alert.id;
+    speakGuidance(
+      buildVoiceCoachSafetyAlert(hit.alert, hit.distanceMeters, settings.voiceCoachLevel),
+      settings,
+      true
+    );
+  }, [nearbySigns, settings.voiceGuidanceEnabled, settings.voiceCoachLevel, isMuted, userLocation?.lat, userLocation?.lng]);
 
   function triggerOverspeedSimulation() {
     if (simTimerRef.current) {
@@ -307,7 +333,7 @@ export function App() {
     localStorage.setItem(RECENTS_STORAGE_KEY, JSON.stringify(recentPlaces));
   }, [recentPlaces]);
 
-  // Theo dõi GPS độ chính xác cao trên iPhone
+  // Theo dõi GPS độ chính xác cao trên iPhone / Fold 6 (tự động giảm tải pin khi bật Chế độ Đi phượt)
   useEffect(() => {
     if (!('geolocation' in navigator)) return;
     const watchId = navigator.geolocation.watchPosition(
@@ -329,10 +355,14 @@ export function App() {
       () => {
         // Giữ vị trí mặc định nếu chưa cấp quyền GPS
       },
-      { enableHighAccuracy: true, maximumAge: 2000, timeout: 12000 }
+      {
+        enableHighAccuracy: !settings.enduranceBatteryMode || isNavigating,
+        maximumAge: settings.enduranceBatteryMode ? 6000 : 2000,
+        timeout: settings.enduranceBatteryMode ? 18000 : 12000,
+      }
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, []);
+  }, [settings.enduranceBatteryMode, isNavigating]);
 
   // Tự động đồng bộ dữ liệu thời gian thực ngay khi mở app & theo chu kỳ cài đặt
   useEffect(() => {
@@ -341,11 +371,14 @@ export function App() {
 
   useEffect(() => {
     if (settings.autoRefreshMinutes <= 0) return;
+    const effectiveMins = settings.enduranceBatteryMode
+      ? Math.max(12, settings.autoRefreshMinutes)
+      : settings.autoRefreshMinutes;
     const id = window.setInterval(() => {
       void syncLiveData(userLocation ?? center, false);
-    }, settings.autoRefreshMinutes * 60 * 1000);
+    }, effectiveMins * 60 * 1000);
     return () => window.clearInterval(id);
-  }, [settings.autoRefreshMinutes, userLocation?.lat, userLocation?.lng]);
+  }, [settings.autoRefreshMinutes, settings.enduranceBatteryMode, userLocation?.lat, userLocation?.lng]);
 
   async function syncLiveData(targetCoord: LatLng, refreshTiles: boolean): Promise<LiveSyncSnapshot | null> {
     try {
@@ -524,15 +557,40 @@ export function App() {
     const dist = haversineMeters(userLocation, target);
 
     if (settings.announceDistanceThresholds && !isMuted && activeStep) {
+      const nextStepItem = steps[stepIndex + 1] ?? null;
       if (dist <= 300 && dist > 120 && announcedRef.current.s300 !== stepIndex) {
         announcedRef.current.s300 = stepIndex;
-        speakGuidance(`Còn 300 mét, ${activeStep.instruction}`, settings);
+        const msg = buildVoiceCoachTurnPrompt({
+          level: settings.voiceCoachLevel,
+          step: activeStep,
+          nextStep: nextStepItem,
+          distanceMeters: 300,
+          speedLimitKmh: effectiveSpeedLimitKmh,
+          mode: activeRoute.mode,
+        });
+        if (msg) speakGuidance(msg, settings);
       } else if (dist <= 120 && dist > 35 && announcedRef.current.s120 !== stepIndex) {
         announcedRef.current.s120 = stepIndex;
-        speakGuidance(`Còn 100 mét, ${activeStep.instruction}`, settings);
+        const msg = buildVoiceCoachTurnPrompt({
+          level: settings.voiceCoachLevel,
+          step: activeStep,
+          nextStep: nextStepItem,
+          distanceMeters: dist,
+          speedLimitKmh: effectiveSpeedLimitKmh,
+          mode: activeRoute.mode,
+        });
+        if (msg) speakGuidance(msg, settings);
       } else if (dist <= 35 && announcedRef.current.s35 !== stepIndex) {
         announcedRef.current.s35 = stepIndex;
-        speakGuidance(activeStep.instruction, settings);
+        const msg = buildVoiceCoachTurnPrompt({
+          level: settings.voiceCoachLevel,
+          step: activeStep,
+          nextStep: nextStepItem,
+          distanceMeters: dist,
+          speedLimitKmh: effectiveSpeedLimitKmh,
+          mode: activeRoute.mode,
+        });
+        if (msg) speakGuidance(msg, settings);
       }
     }
 
@@ -1811,6 +1869,17 @@ export function App() {
           }}
           onRemoveFavorite={(id) => {
             setFavoritePlaces((prev) => prev.filter((x) => x.id !== id));
+          }}
+          onChangeVoiceLevel={(lvl: VoiceCoachLevel) => {
+            setSettings((prev) => ({ ...prev, voiceCoachLevel: lvl }));
+            showToast(`Giọng nói: ${VOICE_COACH_LEVELS[lvl].label}`);
+          }}
+          onToggleEndurance={() => {
+            setSettings((prev) => {
+              const nextVal = !prev.enduranceBatteryMode;
+              showToast(nextVal ? '🔋 Đã bật Chế độ Đi phượt tiết kiệm pin' : '⚡ Đã tắt tiết kiệm pin • 100% GPS');
+              return { ...prev, enduranceBatteryMode: nextVal };
+            });
           }}
           onClose={() => setShowWatch3D(false)}
         />

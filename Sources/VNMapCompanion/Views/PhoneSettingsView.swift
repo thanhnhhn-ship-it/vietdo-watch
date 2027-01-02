@@ -273,9 +273,19 @@ struct PhoneSettingsView: View {
                     Text(settingsStore.settings.routingProvider.subtitle)
                 }
 
-                // 4. Giọng nói & Phản hồi Rung
-                Section("Giọng nói & Cảnh báo Rung") {
+                // 4. Giọng nói 3 cấp độ & Chế độ Đi phượt tiết kiệm pin (v8.1)
+                Section {
                     Toggle("Đọc chỉ đường bằng giọng nói", isOn: $settingsStore.settings.voiceGuidanceEnabled)
+
+                    Picker("Cấp độ giọng nói tiếng Việt", selection: $settingsStore.settings.voiceCoachLevel) {
+                        ForEach(VoiceCoachLevel.allCases) { lvl in
+                            Text(lvl.displayName).tag(lvl)
+                        }
+                    }
+
+                    Text(settingsStore.settings.voiceCoachLevel.subtitle)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
 
                     Picker("Ngôn ngữ chỉ đường", selection: $settingsStore.settings.voiceLanguage) {
                         ForEach(VoiceLanguageOption.allCases) { lang in
@@ -296,16 +306,31 @@ struct PhoneSettingsView: View {
 
                     Toggle("Nhắc trước 300m / 120m / 35m", isOn: $settingsStore.settings.announceDistanceThresholds)
                     Toggle("Phản hồi rung báo rẽ (iPhone & Watch)", isOn: $settingsStore.settings.hapticFeedbackEnabled)
+                    Toggle("Chế độ Đi phượt tiết kiệm pin (Endurance)", isOn: $settingsStore.settings.enduranceBatteryMode)
 
                     Button {
                         PhoneHaptics.medium()
-                        let sample = settingsStore.settings.voiceLanguage == .vietnamese
-                            ? "Sau 100 mét, rẽ phải vào đường Đinh Tiên Hoàng."
-                            : "In 100 meters, turn right onto Dinh Tien Hoang Street."
+                        let sample: String
+                        if settingsStore.settings.voiceLanguage == .english {
+                            sample = "In 100 meters, turn right onto Dinh Tien Hoang Street."
+                        } else {
+                            switch settingsStore.settings.voiceCoachLevel {
+                            case .concise:
+                                sample = "100 mét, xi-nhan, rẽ phải."
+                            case .detailed:
+                                sample = "Còn 200 mét, đi vào làn phải để rẽ phải vào đường Đinh Tiên Hoàng, sau đó đi thẳng, giới hạn 50 ki lô mét trên giờ."
+                            case .camera300:
+                                sample = "Cảnh báo! Phía trước 300 mét có camera phạt nguội, tốc độ tối đa 50 ki lô mét trên giờ."
+                            }
+                        }
                         PhoneVoiceGuide.shared.speak(sample, force: true)
                     } label: {
-                        Label("Nghe thử giọng đọc chỉ đường", systemImage: "speaker.wave.3.fill")
+                        Label("Nghe thử cấp độ giọng nói đang chọn", systemImage: "speaker.wave.3.fill")
                     }
+                } header: {
+                    Text("Giọng nói 3 Cấp độ & Pin Phượt v8.1")
+                } footer: {
+                    Text("Chế độ Đi phượt tự giảm lọc GPS trên đường thẳng (>250m trước ngã rẽ) và tự tăng lại độ chính xác cao khi gần ngã rẽ, kéo dài gấp đôi thời lượng pin Apple Watch.")
                 }
 
                 // 5. Địa điểm Cá nhân & Đồng bộ Apple Watch
