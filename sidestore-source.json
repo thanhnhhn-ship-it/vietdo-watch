@@ -1,24 +1,33 @@
 {
-  "name": "ViệtĐồ G-Nav Official Source",
+  "name": "ViệtĐồ 3D Official Source",
   "subtitle": "Cập nhật miễn phí không cần PC cho iPhone & Apple Watch",
   "description": "Nguồn SideStore / AltStore chính thức của ViệtĐồ G-Nav (Phạm Ngọc Thanh — Agribank). Thêm nguồn 1 lần để cập nhật trực tiếp trên iPhone mà không cần cắm cáp vào máy tính.",
   "iconURL": "https://raw.githubusercontent.com/thanhnhhn-ship-it/vietdo-watch/main/Sources/VNMapCompanion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
   "website": "https://github.com/thanhnhhn-ship-it/vietdo-watch",
-  "tintColor": "#16A34A",
+  "tintColor": "#B91C1C",
   "featuredApps": [
     "com.vietdowatch.app"
   ],
   "apps": [
     {
-      "name": "ViệtĐồ Watch",
+      "name": "ViệtĐồ 3D",
       "bundleIdentifier": "com.vietdowatch.app",
       "developerName": "Phạm Ngọc Thanh — Agribank",
-      "subtitle": "Bản đồ thông minh Google Maps & Dẫn đường Apple Watch",
-      "localizedDescription": "Ứng dụng bản đồ Việt Nam toàn màn hình cho iPhone (Google Maps SDK / Apple MapKit / OSM Offline) kết hợp dẫn đường Turn-by-Turn trên Apple Watch, hỗ trợ giọng đọc tiếng Việt, cài đặt chi tiết và đồng bộ hai chiều.",
+      "subtitle": "Bản đồ 3D Việt Nam & Apple Watch Ultra Pro v8.1.0",
+      "localizedDescription": "Bản đồ 3D bản sắc Việt cho iPhone & Apple Watch: 4 phương tiện (Ô tô • Xe máy • Xe đạp • Đi bộ), Giọng nói tiếng Việt 3 cấp độ (Ngắn gọn / Chi tiết / Camera 300m), Chế độ Đi phượt tiết kiệm pin, Sơ đồ 3 làn đường, La bàn Beeline Moto II, Backtrack ngoại tuyến và Báo cáo cộng đồng 1 chạm.",
       "iconURL": "https://raw.githubusercontent.com/thanhnhhn-ship-it/vietdo-watch/main/Sources/VNMapCompanion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
-      "tintColor": "#16A34A",
+      "tintColor": "#B91C1C",
       "category": "navigation",
       "versions": [
+        {
+          "version": "8.1.0",
+          "buildVersion": "9.27",
+          "date": "2027-01-02T16:25:22Z",
+          "localizedDescription": "• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n• Chế độ Đi phượt tiết kiệm pin kéo dài ~2x thời lượng pin Apple Watch\n• Giao diện WatchOS 4 trang Ultra Pro: Làn đường, La bàn Beeline, ClimbPro & Backtrack ngoại tuyến\n• Tối ưu 2 App ID cài mượt 100% qua SideStore 0đ không cần PC lần sau",
+          "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/v8.1.0-b9-27/VietDoWatch-unsigned.ipa",
+          "size": 7508945,
+          "minOSVersion": "17.0"
+        },
         {
           "version": "2.1.0",
           "buildVersion": "3",
