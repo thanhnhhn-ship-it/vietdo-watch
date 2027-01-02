@@ -1,0 +1,18 @@
+{
+  "name": "ViệtĐồ G-Nav — Bản đồ Thông minh Việt Nam",
+  "short_name": "ViệtĐồ G-Nav",
+  "description": "Bản đồ thông minh toàn màn hình cho iPhone với Google Maps, dẫn đường xe máy/ô tô tiếng Việt và cài đặt chi tiết.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

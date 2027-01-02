@@ -1,0 +1,317 @@
+import React from 'react';
+import {
+  formatDistance,
+  type DistanceUnit,
+  type RoadAlertItem,
+  type RoadAlertKind,
+  type RoadSpeedIntel,
+  type TravelMode,
+} from '../types';
+
+/** Biểu tượng Mặt Trời Trống Đồng Đông Sơn tối giản, sắc nét cho bản sắc ViệtĐồ */
+export const DongSonCrestSvg: React.FC<{ size?: number; className?: string }> = ({
+  size = 24,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 32 32"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <circle cx="16" cy="16" r="14.5" fill="url(#vdCrestBg)" stroke="#F4C430" strokeWidth="1.5" />
+    <circle cx="16" cy="16" r="11" stroke="rgba(244,196,48,0.45)" strokeWidth="0.8" strokeDasharray="2 2" />
+    {/* 8 tia mặt trời Đông Sơn cách điệu */}
+    <path
+      d="M16 5.2L17.4 10.6L21.5 6.8L19.8 12.1L25.2 10.8L21.4 14.9L26.8 16L21.4 17.1L25.2 21.2L19.8 19.9L21.5 25.2L17.4 21.4L16 26.8L14.6 21.4L10.5 25.2L12.2 19.9L6.8 21.2L10.6 17.1L5.2 16L10.6 14.9L6.8 10.8L12.2 12.1L10.5 6.8L14.6 10.6L16 5.2Z"
+      fill="#F4C430"
+    />
+    <circle cx="16" cy="16" r="3.1" fill="#991B1B" stroke="#FEF08A" strokeWidth="1" />
+    <defs>
+      <radialGradient id="vdCrestBg" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(13 11) rotate(50) scale(22)">
+        <stop stopColor="#DC2626" />
+        <stop offset="1" stopColor="#7F1D1D" />
+      </radialGradient>
+    </defs>
+  </svg>
+);
+
+/** Bộ biển báo giao thông chuẩn Quy chuẩn Việt Nam QCVN 41:2019/BGTVT */
+export const VietTrafficSignSvg: React.FC<{
+  kind: RoadAlertKind | 'no_motorbike';
+  speedLimit?: number | null;
+  size?: number;
+}> = ({ kind, speedLimit, size = 32 }) => {
+  if (kind === 'speed_sign') {
+    const num = speedLimit || 50;
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <circle cx="20" cy="20" r="18.5" fill="#FFFFFF" stroke="#D91E18" strokeWidth="3.8" />
+        <text
+          x="20"
+          y="25.5"
+          textAnchor="middle"
+          fill="#111827"
+          fontSize={num >= 100 ? '13.5' : '16.5'}
+          fontWeight="800"
+          fontFamily="Be Vietnam Pro, system-ui, sans-serif"
+        >
+          {num}
+        </text>
+      </svg>
+    );
+  }
+
+  if (kind === 'no_motorbike') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <circle cx="20" cy="20" r="18.5" fill="#FFFFFF" stroke="#D91E18" strokeWidth="3.8" />
+        <circle cx="13.5" cy="25.5" r="3.4" stroke="#111827" strokeWidth="2.1" />
+        <circle cx="26.5" cy="25.5" r="3.4" stroke="#111827" strokeWidth="2.1" />
+        <path d="M13.5 25.5L18.5 18.5H23.5L26.5 25.5M18 15.5H22.5" stroke="#111827" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <line x1="9" y1="9" x2="31" y2="31" stroke="#D91E18" strokeWidth="3.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (kind === 'barrier') {
+    // Biển P.102 - Cấm đi ngược chiều / Đường hạn chế
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <circle cx="20" cy="20" r="18.5" fill="#D91E18" stroke="#FFFFFF" strokeWidth="1.5" />
+        <rect x="8.5" y="16.5" width="23" height="7" rx="1.6" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
+  if (kind === 'camera') {
+    // Biển chỉ dẫn Camera phạt nguội / Giám sát tốc độ
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="36" height="36" rx="8" fill="#1E40AF" stroke="#FFFFFF" strokeWidth="2" />
+        <rect x="9" y="14" width="16" height="11" rx="2.5" fill="#FFFFFF" />
+        <path d="M25 17.5L31.5 14V25L25 21.5V17.5Z" fill="#FDE047" />
+        <circle cx="17" cy="19.5" r="3" fill="#1E40AF" />
+        {speedLimit ? (
+          <text x="20" y="33.5" textAnchor="middle" fill="#FDE047" fontSize="8.5" fontWeight="800">
+            {speedLimit}
+          </text>
+        ) : null}
+      </svg>
+    );
+  }
+
+  if (kind === 'toll') {
+    // Biển trạm thu phí BOT / ETC
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="36" height="36" rx="8" fill="#0F766E" stroke="#F4C430" strokeWidth="2" />
+        <text x="20" y="17.5" textAnchor="middle" fill="#FDE047" fontSize="10" fontWeight="800">
+          BOT
+        </text>
+        <path d="M9 26H31M14 26V21.5H26V26" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
+  if (kind === 'traffic_light') {
+    // Biển W.209 - Giao nhau có tín hiệu đèn (Tam giác vàng viền đỏ chuẩn VN)
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <path d="M20 3.5L37 34.5H3L20 3.5Z" fill="#FACC15" stroke="#D91E18" strokeWidth="3.2" strokeLinejoin="round" />
+        <rect x="16.5" y="13.5" width="7" height="17" rx="2" fill="#111827" />
+        <circle cx="20" cy="17" r="1.8" fill="#EF4444" />
+        <circle cx="20" cy="22" r="1.8" fill="#FACC15" />
+        <circle cx="20" cy="27" r="1.8" fill="#22C55E" />
+      </svg>
+    );
+  }
+
+  if (kind === 'school_zone') {
+    // Biển W.225 - Chú ý trẻ em / Trường học
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <path d="M20 3.5L37 34.5H3L20 3.5Z" fill="#FACC15" stroke="#D91E18" strokeWidth="3.2" strokeLinejoin="round" />
+        <circle cx="17.5" cy="17" r="2.2" fill="#111827" />
+        <path d="M17.5 19.8V26.2M17.5 21.5L14 24.5M17.5 21.5L21 23.8M17.5 26.2L15.2 31M17.5 26.2L20 31" stroke="#111827" strokeWidth="2.1" strokeLinecap="round" />
+        <circle cx="23.5" cy="20" r="1.7" fill="#111827" />
+        <path d="M23.5 22.3V27.2M23.5 27.2L21.8 31M23.5 27.2L25.2 31" stroke="#111827" strokeWidth="1.9" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (kind === 'railway') {
+    // Biển W.210 - Giao nhau với đường sắt có rào chắn
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <path d="M20 3.5L37 34.5H3L20 3.5Z" fill="#FACC15" stroke="#D91E18" strokeWidth="3.2" strokeLinejoin="round" />
+        <path d="M11 22H29M11 27.5H29M14 19V30M20 19V30M26 19V30" stroke="#111827" strokeWidth="2.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  // Biển W.227 - Công trường đang thi công (mặc định cho construction)
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+      <path d="M20 3.5L37 34.5H3L20 3.5Z" fill="#FACC15" stroke="#D91E18" strokeWidth="3.2" strokeLinejoin="round" />
+      <circle cx="21.5" cy="16.5" r="2.1" fill="#111827" />
+      <path d="M20 19.5L16.5 25.5M20 19.5L23.5 24.5L21 30.5M14 29.5L19.5 26.5M11.5 30.5H17.5L15 27.5L11.5 30.5Z" stroke="#111827" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+};
+
+/** Tạo HTML SVG nhỏ gọn cho marker biển báo QCVN 41 trực tiếp trên bản đồ Leaflet */
+export function getTrafficSignMarkerHtml(alert: RoadAlertItem): string {
+  switch (alert.kind) {
+    case 'speed_sign': {
+      const spd = alert.speedLimitKmh || 50;
+      return `<div class="vn-map-sign sign-p127"><span>${spd}</span></div>`;
+    }
+    case 'camera':
+      return `<div class="vn-map-sign sign-cam" title="${alert.title}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="12" height="10" rx="2" fill="#fff"/><path d="M15 10l6-3v10l-6-3v-4z" fill="#fde047"/></svg></div>`;
+    case 'construction':
+      return `<div class="vn-map-sign sign-tri" title="${alert.title}"><svg width="26" height="24" viewBox="0 0 40 36"><path d="M20 3L37 33H3L20 3Z" fill="#FACC15" stroke="#D91E18" stroke-width="3.6" stroke-linejoin="round"/><text x="20" y="28" text-anchor="middle" fill="#111827" font-size="15" font-weight="900">!</text></svg></div>`;
+    case 'school_zone':
+      return `<div class="vn-map-sign sign-tri" title="${alert.title}"><svg width="26" height="24" viewBox="0 0 40 36"><path d="M20 3L37 33H3L20 3Z" fill="#FACC15" stroke="#D91E18" stroke-width="3.6" stroke-linejoin="round"/><circle cx="17" cy="17" r="2.2" fill="#111827"/><circle cx="23.5" cy="19.5" r="1.8" fill="#111827"/><path d="M17 20v9M23.5 22v7" stroke="#111827" stroke-width="2.4" stroke-linecap="round"/></svg></div>`;
+    case 'traffic_light':
+      return `<div class="vn-map-sign sign-tri" title="${alert.title}"><svg width="26" height="24" viewBox="0 0 40 36"><path d="M20 3L37 33H3L20 3Z" fill="#FACC15" stroke="#D91E18" stroke-width="3.6" stroke-linejoin="round"/><rect x="17" y="12" width="6" height="17" rx="1.8" fill="#111827"/><circle cx="20" cy="15.5" r="1.6" fill="#EF4444"/><circle cx="20" cy="20.5" r="1.6" fill="#FACC15"/><circle cx="20" cy="25.5" r="1.6" fill="#22C55E"/></svg></div>`;
+    case 'railway':
+      return `<div class="vn-map-sign sign-tri" title="${alert.title}"><svg width="26" height="24" viewBox="0 0 40 36"><path d="M20 3L37 33H3L20 3Z" fill="#FACC15" stroke="#D91E18" stroke-width="3.6" stroke-linejoin="round"/><path d="M12 21h16M12 26h16M15 18v11M20 18v11M25 18v11" stroke="#111827" stroke-width="2.2" stroke-linecap="round"/></svg></div>`;
+    case 'toll':
+      return `<div class="vn-map-sign sign-bot" title="${alert.title}">BOT</div>`;
+    case 'barrier':
+    default:
+      return `<div class="vn-map-sign sign-p102" title="${alert.title}"><span></span></div>`;
+  }
+}
+
+export interface NearbySignDisplay {
+  alert: RoadAlertItem;
+  distanceMeters: number;
+}
+
+interface SpeedAndSignsHudProps {
+  speedKmh: number;
+  roadIntel: RoadSpeedIntel | null;
+  travelMode: TravelMode;
+  distanceUnit: DistanceUnit;
+  toleranceKmh: number;
+  showSpeedHud: boolean;
+  showTrafficSignsHud: boolean;
+  nearbySigns: NearbySignDisplay[];
+  isSimulatingAlert: boolean;
+  isLifted: boolean;
+  onTapSpeedPod: () => void;
+  onSelectSign: (alert: RoadAlertItem) => void;
+}
+
+export const SpeedAndSignsHud: React.FC<SpeedAndSignsHudProps> = ({
+  speedKmh,
+  roadIntel,
+  travelMode,
+  distanceUnit,
+  toleranceKmh,
+  showSpeedHud,
+  showTrafficSignsHud,
+  nearbySigns,
+  isSimulatingAlert,
+  isLifted,
+  onTapSpeedPod,
+  onSelectSign,
+}) => {
+  if (!showSpeedHud && (!showTrafficSignsHud || nearbySigns.length === 0)) {
+    return null;
+  }
+
+  const effectiveLimitKmh =
+    travelMode === 'motorbike'
+      ? (roadIntel?.motorbikeLimitKmh ?? 50)
+      : travelMode === 'walking'
+        ? 0
+        : (roadIntel?.carLimitKmh ?? 50);
+
+  const isMotoOnExpressway = travelMode === 'motorbike' && Boolean(roadIntel?.isExpressway);
+  const displaySpeed = distanceUnit === 'imperial' ? Math.round(speedKmh * 0.621371) : Math.round(speedKmh);
+  const displayLimit =
+    effectiveLimitKmh > 0
+      ? distanceUnit === 'imperial'
+        ? Math.round(effectiveLimitKmh * 0.621371)
+        : effectiveLimitKmh
+      : null;
+
+  const isOverspeed =
+    effectiveLimitKmh > 0 && speedKmh > effectiveLimitKmh + Math.max(0, toleranceKmh);
+  const isNearLimit =
+    !isOverspeed && effectiveLimitKmh > 0 && speedKmh >= effectiveLimitKmh - 4 && speedKmh > 5;
+
+  const hudClass = [
+    'vn-driving-hud',
+    isLifted ? 'lifted' : '',
+    isOverspeed || isMotoOnExpressway ? 'state-danger' : isNearLimit ? 'state-warn' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div className={hudClass} aria-live="polite">
+      {/* Cụm Biển tốc độ P.127 + Đồng hồ tốc độ GPS */}
+      {showSpeedHud && travelMode !== 'walking' && (
+        <button
+          type="button"
+          className="vn-speed-pod"
+          onClick={onTapSpeedPod}
+          aria-label="Cảnh báo tốc độ giới hạn Việt Nam"
+          title="Chạm để kiểm tra cảnh báo tốc độ"
+        >
+          <div className="vn-sign-p127-wrap">
+            {isMotoOnExpressway ? (
+              <VietTrafficSignSvg kind="no_motorbike" size={46} />
+            ) : (
+              <VietTrafficSignSvg kind="speed_sign" speedLimit={displayLimit ?? 50} size={46} />
+            )}
+            <span className="vn-sign-tag">
+              {isMotoOnExpressway ? 'P.104' : roadIntel?.isExplicitTag ? 'P.127' : 'TT38'}
+            </span>
+          </div>
+
+          <div className="vn-speed-readout">
+            <div className="vn-speed-num">{displaySpeed}</div>
+            <div className="vn-speed-unit">{distanceUnit === 'imperial' ? 'mph' : 'km/h'}</div>
+          </div>
+
+          {(isOverspeed || isMotoOnExpressway) && (
+            <div className="vn-overspeed-badge">
+              {isMotoOnExpressway ? 'CẤM XE MÁY' : isSimulatingAlert ? 'MÔ PHỎNG VƯỢT TỐC' : 'QUÁ TỐC ĐỘ!'}
+            </div>
+          )}
+        </button>
+      )}
+
+      {/* Chuỗi biển báo QCVN 41 sắp tới quanh vị trí hiện tại */}
+      {showTrafficSignsHud && nearbySigns.length > 0 && (
+        <div className="vn-signs-stack" aria-label="Biển báo giao thông phía trước">
+          {nearbySigns.slice(0, 2).map(({ alert, distanceMeters }) => (
+            <button
+              key={alert.id}
+              type="button"
+              className={`vn-sign-chip sign-kind-${alert.kind}`}
+              onClick={() => onSelectSign(alert)}
+            >
+              <VietTrafficSignSvg kind={alert.kind} speedLimit={alert.speedLimitKmh} size={28} />
+              <div className="vn-sign-chip-text">
+                <div className="vn-sign-chip-code">
+                  <strong>{alert.signCode}</strong>
+                  <span>• {formatDistance(distanceMeters, distanceUnit)}</span>
+                </div>
+                <div className="vn-sign-chip-title">{alert.title}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
