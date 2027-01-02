@@ -1409,34 +1409,28 @@ app.get('/support', (_req, res) => {
 const distDir = path.join(__dirname, 'dist');
 const publicDir = path.join(__dirname, 'public');
 
-app.use(
-  express.static(publicDir, {
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.mjs')) {
-        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-      }
-    },
-  })
-);
+const staticOptions = {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.mjs')) {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    } else if (filePath.endsWith('sw.js') || filePath.endsWith('index.html')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    }
+  },
+};
 
-app.use(
-  express.static(distDir, {
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.mjs')) {
-        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-      }
-    },
-  })
-);
+app.use(express.static(distDir, staticOptions));
+app.use(express.static(publicDir, staticOptions));
 
 app.use((req, res, next) => {
   if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/')) return next();
-  const targetHtml = fs.existsSync(path.join(distDir, 'index.html'))
-    ? path.join(distDir, 'index.html')
-    : path.join(__dirname, 'index.html');
-  return res.sendFile(targetHtml, (err) => err && next());
+  const distIndex = path.join(distDir, 'index.html');
+  if (!fs.existsSync(distIndex)) {
+    return res.status(503).send('Ứng dụng đang cập nhật bản build production, vui lòng tải lại sau ít giây.');
+  }
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  return res.sendFile(distIndex, (err) => err && next());
 });
 
 const portArg = process.argv.find((a) => a.startsWith('--port='))?.split('=')[1];
