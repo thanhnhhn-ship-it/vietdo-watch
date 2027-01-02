@@ -13,12 +13,21 @@
       "name": "ViệtĐồ 3D",
       "bundleIdentifier": "com.vietdowatch.app",
       "developerName": "Phạm Ngọc Thanh — Agribank",
-      "subtitle": "Bản đồ 3D Việt Nam & Apple Watch Ultra Pro v8.1.0",
+      "subtitle": "Bản đồ 3D Việt Nam & Apple Watch Ultra Pro v8.2.0",
       "localizedDescription": "Bản đồ 3D bản sắc Việt cho iPhone & Apple Watch: 4 phương tiện (Ô tô • Xe máy • Xe đạp • Đi bộ), Giọng nói tiếng Việt 3 cấp độ (Ngắn gọn / Chi tiết / Camera 300m), Chế độ Đi phượt tiết kiệm pin, Sơ đồ 3 làn đường, La bàn Beeline Moto II, Backtrack ngoại tuyến và Báo cáo cộng đồng 1 chạm.",
       "iconURL": "https://raw.githubusercontent.com/thanhnhhn-ship-it/vietdo-watch/main/Sources/VNMapCompanion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "tintColor": "#B91C1C",
       "category": "navigation",
       "versions": [
+        {
+          "version": "8.2.0",
+          "buildVersion": "10.28",
+          "date": "2027-01-02T18:25:00Z",
+          "localizedDescription": "• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n• Chế độ Đi phượt tiết kiệm pin kéo dài ~2x thời lượng pin Apple Watch\n• Giao diện WatchOS 4 trang Ultra Pro: Làn đường, La bàn Beeline, ClimbPro & Backtrack ngoại tuyến\n• Tối ưu 2 App ID cài mượt 100% qua SideStore 0đ không cần PC lần sau",
+          "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/v8.2.0-b10-28/VietDoWatch-unsigned.ipa",
+          "size": 7508753,
+          "minOSVersion": "17.0"
+        },
         {
           "version": "8.1.0",
           "buildVersion": "9.27",
