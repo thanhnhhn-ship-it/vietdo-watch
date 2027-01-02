@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macOS Runner (macos-15 / macos-26 / macos-26-intel)"
-        default: "macos-15"
+        description: "macOS Runner (macos-26-intel / macos-15 / macos-26)"
+        default: "macos-26-intel"
         required: false
   push:
     branches: [ main ]
@@ -21,15 +21,21 @@ permissions:
 jobs:
   build-unsigned-ipa:
     name: Build VietDoWatch-unsigned.ipa (2 App ID chuẩn SideStore • iPhone + Watch arm64)
-    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
 
     steps:
       - name: 1. Tải mã nguồn VietDoWatch
         uses: actions/checkout@v4
 
-      - name: 2. Cài đặt XcodeGen & sinh dự án 2 App ID (project-free.yml)
+      - name: 2. Cài nhanh XcodeGen (prebuilt 3 giây) & sinh dự án 2 App ID
         run: |
-          brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip" -o /tmp/xcodegen.zip
+            unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen_pkg
+            sudo cp -R /tmp/xcodegen_pkg/xcodegen/share /usr/local/ 2>/dev/null || true
+            sudo install -m 755 /tmp/xcodegen_pkg/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          fi
+          xcodegen --version
           xcodegen generate --spec project-free.yml
 
       - name: 3. Biên dịch Archive arm64 (iPhone Companion + Embedded Apple Watch App)
@@ -67,14 +73,7 @@ jobs:
 
           ls -lh "$PWD/../VietDoWatch-unsigned.ipa"
 
-      - name: 5. Xuất tệp VietDoWatch-unsigned.ipa dạng Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: VietDoWatch-unsigned-ipa
-          path: build/VietDoWatch-unsigned.ipa
-          retention-days: 30
-
-      - name: 6. Phát hành lên GitHub Releases & Cập nhật nguồn SideStore OTA tự động
+      - name: 5. Phát hành lên GitHub Releases & Cập nhật nguồn SideStore OTA tự động
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -129,3 +128,11 @@ jobs:
           git add sidestore-source.json
           git commit -m "chore(ota): publish VietDo 3D v${VERSION} SideStore OTA (${TAG}) [skip ci]" || true
           git push origin main || true
+
+      - name: 6. Xuất tệp VietDoWatch-unsigned.ipa dạng Artifact (dự phòng)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: VietDoWatch-unsigned-ipa
+          path: build/VietDoWatch-unsigned.ipa
+          retention-days: 30
