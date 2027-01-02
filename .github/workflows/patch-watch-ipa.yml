@@ -5,7 +5,7 @@ on:
     inputs:
       release_tag:
         description: "Release tag to patch"
-        default: "v8.1.0-b9-27"
+        default: "v8.2.0-b10-28"
         required: true
       team_id:
         description: "Apple Team ID suffix"
@@ -28,7 +28,7 @@ jobs:
       - name: Patch WKCompanionAppBundleIdentifier & upload WatchReady + iPhoneOnly IPA
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REL_TAG: ${{ github.event.inputs.release_tag || 'v8.1.0-b9-27' }}
+          REL_TAG: ${{ github.event.inputs.release_tag || 'v8.2.0-b10-28' }}
           TEAM_ID: ${{ github.event.inputs.team_id || 'LK9CXL9598' }}
         run: |
           mkdir -p /tmp/patch/watch /tmp/patch/phone
@@ -48,27 +48,44 @@ jobs:
           print("Patched Watch CFBundleIdentifier =", chk["CFBundleIdentifier"])
           PY
 
-          (cd /tmp/patch/watch && zip -q -r -y /tmp/patch/VietDoWatch-v8.1-WatchReady.ipa Payload)
+          VER_SHORT=$(echo "$REL_TAG" | sed -E 's/^v?([0-9]+\.[0-9]+).*/\1/')
+          WATCH_NAME="VietDoWatch-v${VER_SHORT}-WatchReady.ipa"
+          PHONE_NAME="VietDoWatch-v${VER_SHORT}-iPhoneOnly.ipa"
+          export WATCH_NAME PHONE_NAME
+
+          (cd /tmp/patch/watch && zip -q -r -y "/tmp/patch/${WATCH_NAME}" Payload)
+          cp "/tmp/patch/${WATCH_NAME}" /tmp/patch/VietDoWatch-v8.1-WatchReady.ipa || true
 
           cp -a /tmp/patch/watch/Payload /tmp/patch/phone/Payload
           rm -rf /tmp/patch/phone/Payload/VNMapCompanion.app/Watch
-          (cd /tmp/patch/phone && zip -q -r -y /tmp/patch/VietDoWatch-v8.1-iPhoneOnly.ipa Payload)
+          (cd /tmp/patch/phone && zip -q -r -y "/tmp/patch/${PHONE_NAME}" Payload)
+          cp "/tmp/patch/${PHONE_NAME}" /tmp/patch/VietDoWatch-v8.1-iPhoneOnly.ipa || true
 
-          ls -lh /tmp/patch/VietDoWatch-v8.1-WatchReady.ipa /tmp/patch/VietDoWatch-v8.1-iPhoneOnly.ipa
+          ls -lh /tmp/patch/*.ipa
 
           gh release upload "$REL_TAG" \
+            "/tmp/patch/${WATCH_NAME}" \
+            "/tmp/patch/${PHONE_NAME}" \
             /tmp/patch/VietDoWatch-v8.1-WatchReady.ipa \
             /tmp/patch/VietDoWatch-v8.1-iPhoneOnly.ipa \
             --clobber
 
-          WATCH_SIZE=$(stat -c%s /tmp/patch/VietDoWatch-v8.1-WatchReady.ipa)
+          WATCH_SIZE=$(stat -c%s "/tmp/patch/${WATCH_NAME}")
+          export WATCH_SIZE
           python3 - <<PY
-          import json, pathlib
+          import json, os, pathlib
           p = pathlib.Path("sidestore-source.json")
           data = json.loads(p.read_text(encoding="utf-8"))
-          v0 = data["apps"][0]["versions"][0]
-          v0["downloadURL"] = "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/${REL_TAG}/VietDoWatch-v8.1-WatchReady.ipa"
-          v0["size"] = int("${WATCH_SIZE}")
+          data["identifier"] = "com.vietdowatch.source"
+          app = data["apps"][0]
+          v0 = app["versions"][0]
+          download_url = f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', 'thanhnhhn-ship-it/vietdo-watch')}/releases/download/{os.environ['REL_TAG']}/{os.environ['WATCH_NAME']}"
+          v0["downloadURL"] = download_url
+          v0["size"] = int(os.environ["WATCH_SIZE"])
+          app["version"] = v0["version"]
+          app["versionDate"] = v0.get("date", "")
+          app["downloadURL"] = download_url
+          app["size"] = v0["size"]
           p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
 
