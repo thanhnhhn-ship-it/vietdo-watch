@@ -2,6 +2,11 @@ name: Build VietDoWatch IPA (Miễn phí $0 — Không cần Mac / Secrets)
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS Runner (macos-15 / macos-26 / macos-26-intel)"
+        default: "macos-15"
+        required: false
   push:
     branches: [ main ]
     paths:
@@ -16,7 +21,7 @@ permissions:
 jobs:
   build-unsigned-ipa:
     name: Build VietDoWatch-unsigned.ipa (2 App ID chuẩn SideStore • iPhone + Watch arm64)
-    runs-on: macos-latest
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
 
     steps:
       - name: 1. Tải mã nguồn VietDoWatch
