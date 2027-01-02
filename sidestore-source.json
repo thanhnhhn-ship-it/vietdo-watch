@@ -16,12 +16,12 @@
       "developerName": "Phạm Ngọc Thanh — Agribank",
       "subtitle": "Bản đồ 3D Việt Nam & Apple Watch Ultra Pro v8.2.3",
       "version": "8.2.3",
-      "versionDate": "2027-01-02T20:35:00Z",
+      "versionDate": "2027-01-02T20:43:47Z",
       "versionDescription": "• Giao diện thương mại 3-Tab tinh gọn (Đồng hồ • Dẫn đường • Cài đặt) lấy cảm hứng từ App Store\n• Loại bỏ hoàn toàn các nút và nhãn nổi xếp đè lên nhau trên iPhone\n• Hợp nhất toàn bộ cài đặt Bản sắc Việt, Biển báo QCVN 41 & Bản đồ ngoại tuyến vào tab Cài đặt duy nhất\n• Trung tâm điều khiển Apple Watch với khung mô phỏng Titanium Live HUD & 2 thẻ chức năng lớn\n• Giữ nguyên 100% công nghệ Bản đồ 3D WebGL và Vệ tinh Copernicus 2026 + 30cm siêu nét\n• Cập nhật 1 chạm qua BariStore miễn phí 0đ không cần PC",
       "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/v8.2.3-b13-32/VietDoWatch-v8.2-WatchReady.ipa",
-      "size": 7585935,
+      "size": 7623687,
       "minOSVersion": "17.0",
-      "localizedDescription": "Bản đồ 3D bản sắc Việt chuẩn Cloud Run cho iPhone & Apple Watch: Vệ tinh Copernicus 2026 siêu nét, Góc nhìn giao lộ 3D Smart Junction 67°, Biển gộp làn R.411/R.412 QCVN 41:2019, 4 phương tiện (Ô tô • Xe máy • Xe đạp • Đi bộ), Giọng nói tiếng Việt 3 cấp độ, Chế độ Đi phượt tiết kiệm pin, Sơ đồ 3 làn đường, La bàn Beeline Moto II và Báo cáo cộng đồng 1 chạm.",
+      "localizedDescription": "Bản đồ 3D bản sắc Việt chuẩn Cloud Run cho iPhone & Apple Watch: Vệ tinh Copernicus 2026 siêu nét, Giao diện thương mại 3-Tab tinh gọn (Đồng hồ • Dẫn đường • Cài đặt), Góc nhìn giao lộ 3D Smart Junction 67°, Biển gộp làn R.411/R.412 QCVN 41:2019, 4 phương tiện (Ô tô • Xe máy • Xe đạp • Đi bộ), Giọng nói tiếng Việt 3 cấp độ, Chế độ Đi phượt tiết kiệm pin và Báo cáo cộng đồng 1 chạm.",
       "iconURL": "https://raw.githubusercontent.com/thanhnhhn-ship-it/vietdo-watch/main/Sources/VNMapCompanion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "tintColor": "#B91C1C",
       "category": "navigation",
@@ -29,10 +29,10 @@
         {
           "version": "8.2.3",
           "buildVersion": "13.32",
-          "date": "2027-01-02T20:35:00Z",
+          "date": "2027-01-02T20:43:47Z",
           "localizedDescription": "• Giao diện thương mại 3-Tab tinh gọn (Đồng hồ • Dẫn đường • Cài đặt) lấy cảm hứng từ App Store\n• Loại bỏ hoàn toàn các nút và nhãn nổi xếp đè lên nhau trên iPhone\n• Hợp nhất toàn bộ cài đặt Bản sắc Việt, Biển báo QCVN 41 & Bản đồ ngoại tuyến vào tab Cài đặt duy nhất\n• Trung tâm điều khiển Apple Watch với khung mô phỏng Titanium Live HUD & 2 thẻ chức năng lớn\n• Giữ nguyên 100% công nghệ Bản đồ 3D WebGL và Vệ tinh Copernicus 2026 + 30cm siêu nét\n• Cập nhật 1 chạm qua BariStore miễn phí 0đ không cần PC",
           "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/v8.2.3-b13-32/VietDoWatch-v8.2-WatchReady.ipa",
-          "size": 7585935,
+          "size": 7623687,
           "minOSVersion": "17.0"
         },
         {
