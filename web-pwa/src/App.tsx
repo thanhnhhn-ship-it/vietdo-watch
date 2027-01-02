@@ -58,6 +58,7 @@ import {
 const SETTINGS_STORAGE_KEY = 'vietdo_gnav_settings_v21';
 const HOME_STORAGE_KEY = 'vietdo_gnav_home_v21';
 const WORK_STORAGE_KEY = 'vietdo_gnav_work_v21';
+const FAVORITES_STORAGE_KEY = 'vietdo_gnav_favorites_v53';
 const RECENTS_STORAGE_KEY = 'vietdo_gnav_recents_v21';
 
 function loadJSON<T>(key: string, fallback: T): T {
@@ -99,6 +100,9 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadJSON(SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS));
   const [homePlace, setHomePlace] = useState<PlaceItem | null>(() => loadNullable(HOME_STORAGE_KEY));
   const [workPlace, setWorkPlace] = useState<PlaceItem | null>(() => loadNullable(WORK_STORAGE_KEY));
+  const [favoritePlaces, setFavoritePlaces] = useState<PlaceItem[]>(
+    () => loadNullable<PlaceItem[]>(FAVORITES_STORAGE_KEY) ?? []
+  );
   const [recentPlaces, setRecentPlaces] = useState<PlaceItem[]>(() => loadNullable<PlaceItem[]>(RECENTS_STORAGE_KEY) ?? []);
 
   const [center, setCenter] = useState<LatLng>(DEFAULT_CENTER);
@@ -268,6 +272,10 @@ export function App() {
     if (workPlace) localStorage.setItem(WORK_STORAGE_KEY, JSON.stringify(workPlace));
     else localStorage.removeItem(WORK_STORAGE_KEY);
   }, [workPlace]);
+
+  useEffect(() => {
+    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favoritePlaces));
+  }, [favoritePlaces]);
 
   useEffect(() => {
     localStorage.setItem(RECENTS_STORAGE_KEY, JSON.stringify(recentPlaces));
@@ -1587,8 +1595,55 @@ export function App() {
           roadIntel={roadIntel}
           roadAlerts={roadAlerts}
           nearbySigns={nearbySigns}
+          homePlace={homePlace}
+          workPlace={workPlace}
+          favoritePlaces={favoritePlaces}
           selectedPlace={selectedPlace}
           activeRoute={activeRoute}
+          onNavigateToPlace={async (place) => {
+            await selectPlace(place, 16.5);
+          }}
+          onSaveHome={() => {
+            const p = userLocation ?? center;
+            setHomePlace({
+              id: 'saved-home',
+              name: 'Nhà riêng',
+              category: 'Nhà',
+              address: liveSync?.currentAddress || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`,
+              lat: p.lat,
+              lng: p.lng,
+            });
+            showToast('Đã lưu Nhà riêng');
+          }}
+          onSaveWork={() => {
+            const p = userLocation ?? center;
+            setWorkPlace({
+              id: 'saved-work',
+              name: 'Cơ quan',
+              category: 'Cơ quan',
+              address: liveSync?.currentAddress || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`,
+              lat: p.lat,
+              lng: p.lng,
+            });
+            showToast('Đã lưu Cơ quan');
+          }}
+          onSaveFavorite={(label) => {
+            const p = userLocation ?? center;
+            const cleanName = label?.trim() || roadIntel?.roadName || `Điểm hay đến #${favoritePlaces.length + 1}`;
+            const item: PlaceItem = {
+              id: `fav-${Date.now()}`,
+              name: cleanName,
+              category: 'Hay đến',
+              address: liveSync?.currentAddress || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`,
+              lat: p.lat,
+              lng: p.lng,
+            };
+            setFavoritePlaces((prev) => [item, ...prev.filter((x) => x.name.toLowerCase() !== cleanName.toLowerCase())].slice(0, 20));
+            return item;
+          }}
+          onRemoveFavorite={(id) => {
+            setFavoritePlaces((prev) => prev.filter((x) => x.id !== id));
+          }}
           onClose={() => setShowWatch3D(false)}
         />
       )}

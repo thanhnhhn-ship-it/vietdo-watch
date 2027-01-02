@@ -83,10 +83,11 @@ struct ActiveNavigationView: View {
                 alwaysOnOLEDView
             } else {
                 TabView(selection: $selectedPage) {
-                    gNavTurnByTurnPage
+                    // Trang 0 (mặc định): Bản đồ 3D trực tiếp + Bảng mũi tên rẽ lớn — nhìn 0,5 giây biết ngay đường sẽ đi!
+                    unifiedGlance3DPage
                         .tag(0)
 
-                    liveMapPage
+                    gNavTurnByTurnPage
                         .tag(1)
 
                     stepsAndControlsPage
@@ -98,6 +99,7 @@ struct ActiveNavigationView: View {
         .navigationBarBackButtonHidden(true)
         .onAppear {
             locationManager.setNavigationBackgroundMode(true)
+            WatchAlwaysOnSessionManager.shared.startIfNeeded()
             announceCurrentStep()
         }
         .onDisappear {
@@ -109,27 +111,190 @@ struct ActiveNavigationView: View {
         }
     }
 
-    // MARK: - Always-On Display (OLED tiết kiệm pin tối đa khi hạ cổ tay)
+    private var turnProximityProgress: Double {
+        let clamped = min(max(distanceToNextTurnMeters, 0), 300)
+        return 1.0 - (clamped / 300.0)
+    }
+
+    // MARK: - Always-On Display (OLED luôn chạy & sáng liên tục khi hạ cổ tay — nhìn lướt biết ngay hướng rẽ!)
     private var alwaysOnOLEDView: some View {
-        VStack(spacing: 6) {
-            Image(systemName: activeStep.maneuver.symbolName)
-                .font(.system(size: 46, weight: .bold))
-                .foregroundColor(.white)
-            Text(formatShortDistance(distanceToNextTurnMeters))
-                .font(.system(size: 28, weight: .heavy, design: .rounded))
-                .foregroundColor(.green)
-            Text(activeStep.streetName.isEmpty ? activeStep.instruction : activeStep.streetName)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.white.opacity(0.85))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-            Text("\(currentRoute.formattedDuration) • \(formatShortDistance(remainingTotalMeters))")
-                .font(.system(size: 11))
-                .foregroundColor(.gray)
+        TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+            VStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    Circle().fill(Color.green).frame(width: 6, height: 6)
+                    Text("DẪN ĐƯỜNG • LUÔN SÁNG")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
+                }
+
+                Image(systemName: activeStep.maneuver.symbolName)
+                    .font(.system(size: 50, weight: .heavy))
+                    .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
+
+                Text(formatShortDistance(distanceToNextTurnMeters))
+                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .foregroundColor(.green)
+
+                // Thanh tiến độ khoảng cách tới ngã rẽ
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.18))
+                        Capsule()
+                            .fill(distanceToNextTurnMeters < 80 ? Color.red : Color.green)
+                            .frame(width: max(8, g.size.width * turnProximityProgress))
+                    }
+                }
+                .frame(height: 5)
+                .padding(.horizontal, 12)
+
+                Text(activeStep.streetName.isEmpty ? activeStep.instruction : activeStep.streetName)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+
+                HStack(spacing: 6) {
+                    Text("\(Int(locationManager.speedKmh.rounded())) km/h")
+                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .foregroundColor(.cyan)
+                    Text("•")
+                        .foregroundColor(.gray)
+                    Text("\(currentRoute.formattedDuration) • \(formatShortDistance(remainingTotalMeters))")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.8))
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black)
+    }
+
+    // MARK: - Trang 0 (Mặc định): Bảng chỉ hướng nổi + Bản đồ 3D trực tiếp (nhìn là biết ngay đường đi!)
+    private var unifiedGlance3DPage: some View {
+        ZStack {
+            WatchMapCanvasView(
+                tileProvider: tileProvider,
+                center: $mapCenter,
+                zoomLevel: $zoomLevel,
+                theme: theme,
+                userLocation: locationManager.currentCoordinate,
+                userHeading: locationManager.headingDegrees,
+                routePolyline: currentRoute.polyline,
+                destination: currentRoute.destination,
+                interactive: true,
+                is3DMode: true
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                // Bảng mũi tên chỉ hướng tương phản cao phía trên
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        Image(systemName: activeStep.maneuver.symbolName)
+                            .font(.system(size: 24, weight: .heavy))
+                            .foregroundColor(Color(red: 0.99, green: 0.88, blue: 0.28))
+                            .frame(width: 34, height: 34)
+                            .background(Color.black.opacity(0.28))
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(formatShortDistance(distanceToNextTurnMeters))
+                                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white)
+                            Text(activeStep.streetName.isEmpty ? activeStep.instruction : activeStep.streetName)
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(.white.opacity(0.95))
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+
+                        Button {
+                            WKInterfaceDevice.current().play(.failure)
+                            stopAndExit()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .heavy))
+                                .foregroundColor(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Color.black.opacity(0.38))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // Thanh tiến độ khoảng cách tới ngã rẽ
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.25))
+                            Capsule()
+                                .fill(Color(red: 0.99, green: 0.88, blue: 0.28))
+                                .frame(width: max(8, g.size.width * turnProximityProgress))
+                        }
+                    }
+                    .frame(height: 3.5)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(
+                    LinearGradient(
+                        colors: [Color(red: 0.56, green: 0.08, blue: 0.08), Color(red: 0.78, green: 0.12, blue: 0.12)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color(red: 0.96, green: 0.77, blue: 0.19).opacity(0.65), lineWidth: 1))
+                .cornerRadius(13)
+                .padding(.horizontal, 4)
+                .padding(.top, 2)
+
+                Spacer()
+
+                // Dải tốc độ P.127 + ETA + Loa ở mép dưới
+                HStack(spacing: 5) {
+                    ZStack {
+                        Circle().fill(Color.white).frame(width: 22, height: 22)
+                        Circle().stroke(Color.red, lineWidth: 2.5).frame(width: 22, height: 22)
+                        Text("50")
+                            .font(.system(size: 9, weight: .heavy))
+                            .foregroundColor(.black)
+                    }
+
+                    Text("\(Int(locationManager.speedKmh.rounded()))")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+
+                    Text("• \(currentRoute.formattedDuration)")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(Color(red: 0.96, green: 0.77, blue: 0.19))
+
+                    Spacer()
+
+                    Button {
+                        WKInterfaceDevice.current().play(.click)
+                        isMuted.toggle()
+                        VietnameseVoiceGuide.shared.isMuted = isMuted
+                    } label: {
+                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 26, height: 26)
+                            .background(Color.black.opacity(0.7))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.black.opacity(0.84))
+                .overlay(Capsule().stroke(Color(red: 0.96, green: 0.77, blue: 0.19).opacity(0.45), lineWidth: 0.8))
+                .clipShape(Capsule())
+                .padding(.horizontal, 6)
+                .padding(.bottom, 5)
+            }
+            .zIndex(100)
+        }
     }
 
     // MARK: - Trang 1: Màn hình Chỉ đường G Navigation Pro (Siêu rõ, bấm cực nhạy)

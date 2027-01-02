@@ -135,3 +135,129 @@ public final class VietnameseVoiceGuide {
         synthesizer.stopSpeaking(at: .immediate)
     }
 }
+
+/// Quản lý phiên chạy liên tục & giữ màn hình Apple Watch luôn hoạt động khi đang xem bản đồ / dẫn đường.
+@MainActor
+public final class WatchAlwaysOnSessionManager: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate {
+    public static let shared = WatchAlwaysOnSessionManager()
+
+    @Published public var isSessionActive: Bool = false
+    @Published public var keepAwakeEnabled: Bool = true
+
+    private var session: WKExtendedRuntimeSession?
+
+    private override init() {
+        super.init()
+    }
+
+    public func startIfNeeded() {
+        guard keepAwakeEnabled else { return }
+        if let existing = session, existing.state == .running || existing.state == .scheduled {
+            isSessionActive = true
+            return
+        }
+        let next = WKExtendedRuntimeSession()
+        next.delegate = self
+        next.start()
+        session = next
+        isSessionActive = true
+    }
+
+    public func stop() {
+        session?.invalidate()
+        session = nil
+        isSessionActive = false
+    }
+
+    public func toggleKeepAwake() {
+        keepAwakeEnabled.toggle()
+        if keepAwakeEnabled {
+            startIfNeeded()
+        } else {
+            stop()
+        }
+    }
+
+    nonisolated public func extendedRuntimeSessionDidStart(_ extendedRuntimeSession: WKExtendedRuntimeSession) {
+        Task { @MainActor in
+            self.isSessionActive = true
+        }
+    }
+
+    nonisolated public func extendedRuntimeSessionWillExpire(_ extendedRuntimeSession: WKExtendedRuntimeSession) {
+        Task { @MainActor in
+            // Tự động làm mới phiên chạy nền nếu người dùng vẫn đang bật chế độ Luôn sáng
+            if self.keepAwakeEnabled {
+                self.session = nil
+                self.startIfNeeded()
+            }
+        }
+    }
+
+    nonisolated public func extendedRuntimeSession(
+        _ extendedRuntimeSession: WKExtendedRuntimeSession,
+        didInvalidateWith reason: WKExtendedRuntimeSessionInvalidationReason,
+        error: Error?
+    ) {
+        Task { @MainActor in
+            self.isSessionActive = false
+        }
+    }
+}
+
+/// Bộ hiểu câu lệnh giọng nói tiếng Việt trực tiếp trên Apple Watch.
+public enum WatchVoiceIntent {
+    case goHome
+    case goWork
+    case saveCurrentFavorite(String?)
+    case searchCategory(String)
+    case navigateToQuery(String)
+    case toggle3D
+    case stopNavigation
+}
+
+public enum WatchVoiceCommandParser {
+    public static func parse(_ raw: String) -> WatchVoiceIntent {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+
+        if lower.contains("về nhà") || lower == "nhà" || lower.contains("nhà riêng") {
+            return .goHome
+        }
+        if lower.contains("cơ quan") || lower.contains("đi làm") || lower.contains("công ty") {
+            return .goWork
+        }
+        if lower.contains("lưu điểm") || lower.contains("lưu vị trí") || lower.contains("đánh dấu") {
+            let cleaned = trimmed
+                .replacingOccurrences(of: "lưu điểm này", with: "", options: .caseInsensitive)
+                .replacingOccurrences(of: "lưu vị trí này", with: "", options: .caseInsensitive)
+                .replacingOccurrences(of: "lưu điểm", with: "", options: .caseInsensitive)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return .saveCurrentFavorite(cleaned.isEmpty ? nil : cleaned)
+        }
+        if lower.contains("dừng dẫn đường") || lower.contains("kết thúc") || lower.contains("thoát dẫn đường") {
+            return .stopNavigation
+        }
+        if lower.contains("chế độ 3d") || lower.contains("bật 3d") || lower.contains("chế độ 2d") {
+            return .toggle3D
+        }
+
+        let categories = ["cây xăng", "trạm sạc", "bệnh viện", "cà phê", "atm", "gửi xe", "quán ăn", "nhà hàng"]
+        for cat in categories where lower.contains(cat) {
+            return .searchCategory(cat.capitalized)
+        }
+
+        var query = trimmed
+        let prefixes = [
+            "dẫn đường đến ", "dẫn đường tới ", "chỉ đường đến ", "chỉ đường tới ",
+            "đi đến ", "đi tới ", "tìm đường đến ", "tìm "
+        ]
+        for prefix in prefixes {
+            if lower.hasPrefix(prefix) {
+                query = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+        }
+        return .navigateToQuery(query.isEmpty ? trimmed : query)
+    }
+}

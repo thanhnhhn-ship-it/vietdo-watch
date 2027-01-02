@@ -3,14 +3,14 @@ import CoreLocation
 
 /// Thông tin tác giả & phiên bản chính thức của ứng dụng.
 public enum AppAuthorInfo {
-    public static let appName = "ViệtĐồ G-Nav"
-    public static let version = "2.1"
+    public static let appName = "ViệtĐồ 3D"
+    public static let version = "5.3"
     public static let authorName = "Phạm Ngọc Thanh"
     public static let organization = "Agribank"
     public static let fullCredit = "Phạm Ngọc Thanh — Agribank"
 }
 
-/// Lưu trữ Nhà, Cơ quan và Lịch sử 10 địa điểm gần nhất ngay trên Apple Watch & iPhone.
+/// Lưu trữ Nhà, Cơ quan, Điểm hay đến (Yêu thích) và Lịch sử 10 địa điểm gần nhất ngay trên Apple Watch & iPhone.
 @MainActor
 public final class SavedPlacesStore: ObservableObject {
     public static let shared = SavedPlacesStore()
@@ -21,18 +21,73 @@ public final class SavedPlacesStore: ObservableObject {
     @Published public var workPlace: VietnamPlace? {
         didSet { savePlace(workPlace, key: workKey) }
     }
+    @Published public var favoritePlaces: [VietnamPlace] = []
     @Published public var recentPlaces: [VietnamPlace] = []
 
     private let homeKey = "vnmap_saved_home_v2"
     private let workKey = "vnmap_saved_work_v2"
+    private let favoritesKey = "vnmap_favorite_places_v3"
     private let recentsKey = "vnmap_recent_places_v2"
 
     private init() {
         homePlace = loadPlace(key: homeKey)
         workPlace = loadPlace(key: workKey)
+        if let data = UserDefaults.standard.data(forKey: favoritesKey),
+           let list = try? JSONDecoder().decode([VietnamPlace].self, from: data) {
+            favoritePlaces = list
+        }
         if let data = UserDefaults.standard.data(forKey: recentsKey),
            let list = try? JSONDecoder().decode([VietnamPlace].self, from: data) {
             recentPlaces = list
+        }
+    }
+
+    public func addFavorite(_ place: VietnamPlace) {
+        favoritePlaces.removeAll { $0.id == place.id || $0.name.lowercased() == place.name.lowercased() }
+        favoritePlaces.insert(place, at: 0)
+        if favoritePlaces.count > 20 {
+            favoritePlaces = Array(favoritePlaces.prefix(20))
+        }
+        persistFavorites()
+    }
+
+    public func saveCurrentAsFavorite(coordinate: CLLocationCoordinate2D, label: String? = nil) -> VietnamPlace {
+        let index = favoritePlaces.count + 1
+        let title = (label?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? label!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : "Điểm hay đến #\(index)"
+        let place = VietnamPlace(
+            id: "fav-\(Int(Date().timeIntervalSince1970))",
+            name: title,
+            category: "Hay đến",
+            address: String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude),
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude
+        )
+        addFavorite(place)
+        return place
+    }
+
+    public func removeFavorite(_ place: VietnamPlace) {
+        favoritePlaces.removeAll { $0.id == place.id || $0.name.lowercased() == place.name.lowercased() }
+        persistFavorites()
+    }
+
+    public func isFavorite(_ place: VietnamPlace) -> Bool {
+        favoritePlaces.contains { $0.id == place.id || $0.name.lowercased() == place.name.lowercased() }
+    }
+
+    public func toggleFavorite(_ place: VietnamPlace) {
+        if isFavorite(place) {
+            removeFavorite(place)
+        } else {
+            addFavorite(place)
+        }
+    }
+
+    private func persistFavorites() {
+        if let data = try? JSONEncoder().encode(favoritePlaces) {
+            UserDefaults.standard.set(data, forKey: favoritesKey)
         }
     }
 

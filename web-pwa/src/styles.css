@@ -2267,3 +2267,469 @@ body,
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+/* ==========================================================================
+   11. Apple Watch 3D Pro: Giọng nói • Điểm hay đến ★ • Always-On OLED
+   ========================================================================== */
+.watch-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  background: var(--surface-muted);
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--hairline-soft);
+}
+
+.watch-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 7px 4px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.watch-tab-btn.active {
+  background: var(--brand);
+  color: var(--text-on-brand);
+  box-shadow: 0 2px 8px rgba(185, 28, 28, 0.25);
+}
+
+.watch-mic-mini {
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(253, 224, 71, 0.7);
+  background: #b91c1c;
+  color: #fffdf5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.watch-awake-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #64748b;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.watch-awake-dot.on {
+  background: #22c55e;
+  box-shadow: 0 0 6px #22c55e;
+}
+
+.watch-fav-mini {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(15, 16, 20, 0.88);
+  border: 1px solid rgba(244, 196, 48, 0.45);
+  color: #fde047;
+  padding: 4px 7px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.watch-mini-toast {
+  position: absolute;
+  top: 38px;
+  left: 10px;
+  right: 10px;
+  z-index: 8;
+  background: rgba(15, 16, 20, 0.92);
+  color: #fde047;
+  border: 1px solid rgba(244, 196, 48, 0.55);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bảng mũi tên chỉ hướng nhìn-là-biết trên Watch 3D */
+.watch-glance-banner {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  z-index: 7;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #881313, #c81e1e);
+  border: 1px solid rgba(253, 224, 71, 0.72);
+  color: #fffdf5;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.watch-glance-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.watch-glance-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #fde047;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.watch-glance-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.watch-glance-copy strong {
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.watch-glance-copy span {
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.94;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.watch-glance-bar {
+  margin-top: 5px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.watch-glance-bar span {
+  display: block;
+  height: 100%;
+  background: #fde047;
+  border-radius: 999px;
+}
+
+/* Màn hình Always-On Display (OLED siêu nét khi hạ cổ tay) */
+.watch-aod-screen {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 12px;
+  text-align: center;
+}
+
+.watch-aod-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #f4c430;
+}
+
+.watch-aod-arrow {
+  color: #fde047;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.watch-aod-dist {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  color: #4ade80;
+  font-variant-numeric: tabular-nums;
+}
+
+.watch-aod-bar {
+  width: 78%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.watch-aod-bar span {
+  display: block;
+  height: 100%;
+  background: #4ade80;
+  border-radius: 999px;
+}
+
+.watch-aod-street {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fffdf5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.watch-aod-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+/* Màn hình Ra lệnh Giọng nói & Điểm hay đến bên trong Watch */
+.watch-panel-screen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at top, #271313 0%, #0b0c10 70%);
+  color: #fffdf5;
+  padding: 10px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.watch-panel-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fde047;
+}
+
+.watch-voice-orb {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 2px solid #fde047;
+  background: linear-gradient(135deg, #991b1b, #dc2626);
+  color: #fffdf5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.22), 0 8px 20px rgba(185, 28, 28, 0.45);
+  transition: transform 0.14s ease;
+}
+
+.watch-voice-orb:active {
+  transform: scale(0.93);
+}
+
+.watch-voice-orb.listening {
+  animation: vnAlertPulse 0.8s ease-in-out infinite;
+  box-shadow: 0 0 0 10px rgba(253, 224, 71, 0.28), 0 8px 24px rgba(220, 38, 38, 0.65);
+}
+
+.watch-voice-status {
+  font-size: 9.5px;
+  line-height: 1.3;
+  color: rgba(255, 253, 245, 0.86);
+  text-align: center;
+  min-height: 26px;
+}
+
+.watch-voice-chips {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: auto;
+}
+
+.watch-voice-chips button {
+  border: 1px solid rgba(244, 196, 48, 0.35);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fffdf5;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 7px 4px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.watch-fav-screen {
+  align-items: stretch;
+  gap: 6px;
+}
+
+.watch-quick-hw {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.watch-hw-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 7px 5px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.watch-hw-btn.home {
+  background: rgba(22, 163, 74, 0.25);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.35);
+}
+
+.watch-hw-btn.work {
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.watch-add-fav-row {
+  display: flex;
+  gap: 4px;
+}
+
+.watch-add-fav-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fffdf5;
+  border-radius: 9px;
+  padding: 5px 7px;
+  font-family: inherit;
+  font-size: 10.5px;
+  outline: none;
+}
+
+.watch-add-fav-row button {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 9px;
+  background: #b91c1c;
+  color: #fde047;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.watch-fav-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.watch-fav-empty {
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: rgba(255, 253, 245, 0.65);
+  text-align: center;
+  padding: 14px 4px;
+}
+
+.watch-fav-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(244, 196, 48, 0.22);
+  border-radius: 9px;
+  padding: 4px 5px;
+}
+
+.watch-fav-go {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #fffdf5;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.watch-fav-go span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.watch-star-ico {
+  color: #fde047;
+  flex-shrink: 0;
+}
+
+.watch-fav-del {
+  border: none;
+  background: transparent;
+  color: #fca5a5;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.watch-awake-btn.active {
+  background: rgba(21, 128, 61, 0.14);
+  border-color: rgba(21, 128, 61, 0.45);
+  color: var(--jade);
+}
