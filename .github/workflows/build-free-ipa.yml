@@ -52,7 +52,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             AD_HOC_CODE_SIGNING_ALLOWED=NO
 
-      - name: 4. Kiểm tra nhị phân Apple Watch & Đóng gói VietDoWatch-unsigned.ipa
+      - name: 4. Kiểm tra nhị phân Apple Watch & Đóng gói VietDoWatch IPAs
         run: |
           APP_PATH="$PWD/build/VietDoWatch.xcarchive/Products/Applications/VNMapCompanion.app"
           WATCH_APP_PATH="$APP_PATH/Watch/VNMapWatchApp.app"
@@ -66,58 +66,108 @@ jobs:
           lipo -info "$APP_PATH/VNMapCompanion" || file "$APP_PATH/VNMapCompanion"
           lipo -info "$WATCH_APP_PATH/VNMapWatchApp" || file "$WATCH_APP_PATH/VNMapWatchApp"
 
-          mkdir -p "$PWD/build/ipa/Payload"
-          cp -R "$APP_PATH" "$PWD/build/ipa/Payload/"
-          cd "$PWD/build/ipa"
-          zip -r -y "$PWD/../VietDoWatch-unsigned.ipa" Payload
+          VERSION=$(grep 'MARKETING_VERSION:' project-free.yml | awk '{print $2}' | tr -d '"')
+          VER_SHORT=$(echo "$VERSION" | cut -d'.' -f1,2)
 
-          ls -lh "$PWD/../VietDoWatch-unsigned.ipa"
+          # 1. Unsigned IPA gốc
+          mkdir -p "$PWD/build/ipa-unsigned/Payload"
+          cp -R "$APP_PATH" "$PWD/build/ipa-unsigned/Payload/"
+          (cd "$PWD/build/ipa-unsigned" && zip -r -y "$PWD/../VietDoWatch-unsigned.ipa" Payload)
+
+          # 2. WatchReady IPA (Patch TeamID LK9CXL9598 cho SideStore/BariStore Apple ID miễn phí)
+          mkdir -p "$PWD/build/ipa-watch/Payload"
+          cp -R "$APP_PATH" "$PWD/build/ipa-watch/Payload/"
+          python3 - <<'PY'
+          import plistlib, pathlib
+          p = pathlib.Path("build/ipa-watch/Payload/VNMapCompanion.app/Watch/VNMapWatchApp.app/Info.plist")
+          data = plistlib.loads(p.read_bytes())
+          data["WKCompanionAppBundleIdentifier"] = "com.vietdowatch.app.LK9CXL9598"
+          data["CFBundleIdentifier"] = "com.vietdowatch.app.LK9CXL9598.watchkitapp"
+          p.write_bytes(plistlib.dumps(data, fmt=plistlib.FMT_BINARY))
+          print("Patched Watch Info.plist successfully.")
+          PY
+          (cd "$PWD/build/ipa-watch" && zip -q -r -y "$PWD/../VietDoWatch-v${VER_SHORT}-WatchReady.ipa" Payload)
+          cp "$PWD/build/VietDoWatch-v${VER_SHORT}-WatchReady.ipa" "$PWD/build/VietDoWatch-WatchReady.ipa"
+
+          # 3. iPhoneOnly IPA (dành cho người không dùng Apple Watch)
+          mkdir -p "$PWD/build/ipa-phone/Payload"
+          cp -R "$APP_PATH" "$PWD/build/ipa-phone/Payload/"
+          rm -rf "$PWD/build/ipa-phone/Payload/VNMapCompanion.app/Watch"
+          (cd "$PWD/build/ipa-phone" && zip -q -r -y "$PWD/../VietDoWatch-v${VER_SHORT}-iPhoneOnly.ipa" Payload)
+          cp "$PWD/build/VietDoWatch-v${VER_SHORT}-iPhoneOnly.ipa" "$PWD/build/VietDoWatch-iPhoneOnly.ipa"
+
+          ls -lh "$PWD/build/"*.ipa
 
       - name: 5. Phát hành lên GitHub Releases & Cập nhật nguồn SideStore OTA tự động
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION=$(grep 'MARKETING_VERSION:' project-free.yml | awk '{print $2}' | tr -d '"')
+          VER_SHORT=$(echo "$VERSION" | cut -d'.' -f1,2)
           BUILD_NUM=$(grep 'CURRENT_PROJECT_VERSION:' project-free.yml | awk '{print $2}' | tr -d '"')
           TAG="v${VERSION}-b${BUILD_NUM}-${GITHUB_RUN_NUMBER}"
-          IPA_PATH="$PWD/build/VietDoWatch-unsigned.ipa"
-          IPA_SIZE=$(stat -f%z "$IPA_PATH")
 
-          gh release create "$TAG" "$IPA_PATH" \
-            --title "ViệtĐồ 3D v${VERSION} (Build ${BUILD_NUM} • 2 App ID chuẩn SideStore 0đ)" \
-            --notes "Bản build tự động arm64 chuẩn 2 App ID (iPhone + Apple Watch Ultra Pro v${VERSION}): Giọng nói tiếng Việt 3 cấp độ, Chế độ Đi phượt tiết kiệm pin, Sơ đồ 3 làn, La bàn Beeline, Backtrack ngoại tuyến & Báo cáo cộng đồng 1 chạm từ cổ tay." \
+          gh release create "$TAG" \
+            "$PWD/build/VietDoWatch-unsigned.ipa" \
+            "$PWD/build/VietDoWatch-v${VER_SHORT}-WatchReady.ipa" \
+            "$PWD/build/VietDoWatch-WatchReady.ipa" \
+            "$PWD/build/VietDoWatch-v${VER_SHORT}-iPhoneOnly.ipa" \
+            "$PWD/build/VietDoWatch-iPhoneOnly.ipa" \
+            --title "ViệtĐồ 3D v${VERSION} (Build ${BUILD_NUM} • Chuẩn Cloud Run & WatchReady)" \
+            --notes "Bản build tự động arm64 chuẩn Cloud Run & 2 App ID (iPhone + Apple Watch Ultra Pro v${VERSION}): Mặc định nhúng Bản đồ 3D Cloud Run siêu nét, Vệ tinh Copernicus 2026, Smart Junction 67°, Làn đường QCVN 41, Giọng nói tiếng Việt 3 cấp độ, La bàn Beeline & Báo cáo cộng đồng 1 chạm từ cổ tay." \
             --latest
 
+          WATCH_SIZE=$(stat -f%z "$PWD/build/VietDoWatch-v${VER_SHORT}-WatchReady.ipa" 2>/dev/null || stat -c%s "$PWD/build/VietDoWatch-v${VER_SHORT}-WatchReady.ipa")
+          export VERSION VER_SHORT BUILD_NUM TAG WATCH_SIZE
+
           python3 - <<PY
-          import datetime, json, pathlib
+          import datetime, json, os, pathlib
           p = pathlib.Path("sidestore-source.json")
           data = json.loads(p.read_text(encoding="utf-8"))
           data["name"] = "ViệtĐồ 3D Official Source"
+          data["identifier"] = "com.vietdowatch.source"
           data["tintColor"] = "#B91C1C"
+
+          ver = os.environ["VERSION"]
+          ver_short = os.environ["VER_SHORT"]
+          build_num = os.environ["BUILD_NUM"]
+          tag = os.environ["TAG"]
+          repo = os.environ.get("GITHUB_REPOSITORY", "thanhnhhn-ship-it/vietdo-watch")
+          watch_size = int(os.environ["WATCH_SIZE"])
+          download_url = f"https://github.com/{repo}/releases/download/{tag}/VietDoWatch-v{ver_short}-WatchReady.ipa"
+
           app = data["apps"][0]
           app["name"] = "ViệtĐồ 3D"
-          app["subtitle"] = "Bản đồ 3D Việt Nam & Apple Watch Ultra Pro v${VERSION}"
+          app["subtitle"] = f"Bản đồ 3D Việt Nam & Apple Watch Ultra Pro v{ver}"
+          app["version"] = ver
+          app["versionDate"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          app["downloadURL"] = download_url
+          app["size"] = watch_size
           app["localizedDescription"] = (
-              "Bản đồ 3D bản sắc Việt cho iPhone & Apple Watch: 4 phương tiện (Ô tô • Xe máy • Xe đạp • Đi bộ), "
-              "Giọng nói tiếng Việt 3 cấp độ (Ngắn gọn / Chi tiết / Camera 300m), Chế độ Đi phượt tiết kiệm pin, "
-              "Sơ đồ 3 làn đường, La bàn Beeline Moto II, Backtrack ngoại tuyến và Báo cáo cộng đồng 1 chạm."
+              "Bản đồ 3D bản sắc Việt chuẩn Cloud Run cho iPhone & Apple Watch: Vệ tinh Copernicus 2026 siêu nét, "
+              "Góc nhìn giao lộ 3D Smart Junction 67°, Biển gộp làn R.411/R.412 QCVN 41:2019, 4 phương tiện "
+              "(Ô tô • Xe máy • Xe đạp • Đi bộ), Giọng nói tiếng Việt 3 cấp độ, Chế độ Đi phượt tiết kiệm pin, "
+              "Sơ đồ 3 làn đường, La bàn Beeline Moto II và Báo cáo cộng đồng 1 chạm."
+          )
+          app["versionDescription"] = (
+              "• Mặc định hiển thị Bản đồ 3D & Vệ tinh Copernicus 2026 chuẩn Cloud Run siêu nét\n"
+              "• Tích hợp góc nhìn giao lộ thông minh 3D Smart Junction tự nâng góc 67° khi áp sát điểm rẽ\n"
+              "• Biển gộp làn R.411/R.412 theo QCVN 41:2019 và vòng xuyến W.206 đếm lối ra\n"
+              "• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n"
+              "• Tối ưu 2 App ID cài mượt 100% qua BariStore / SideStore 0đ không cần PC lần sau"
           )
           app["tintColor"] = "#B91C1C"
+
           entry = {
-              "version": "${VERSION}",
-              "buildVersion": "${BUILD_NUM}.${GITHUB_RUN_NUMBER}",
-              "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "localizedDescription": (
-                  "• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n"
-                  "• Chế độ Đi phượt tiết kiệm pin kéo dài ~2x thời lượng pin Apple Watch\n"
-                  "• Giao diện WatchOS 4 trang Ultra Pro: Làn đường, La bàn Beeline, ClimbPro & Backtrack ngoại tuyến\n"
-                  "• Tối ưu 2 App ID cài mượt 100% qua SideStore 0đ không cần PC lần sau"
-              ),
-              "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/${TAG}/VietDoWatch-unsigned.ipa",
-              "size": int("${IPA_SIZE}"),
+              "version": ver,
+              "buildVersion": f"{build_num}.{os.environ.get('GITHUB_RUN_NUMBER', '1')}",
+              "date": app["versionDate"],
+              "localizedDescription": app["versionDescription"],
+              "downloadURL": download_url,
+              "size": watch_size,
               "minOSVersion": "17.0",
           }
-          existing = [v for v in app.get("versions", []) if v.get("downloadURL") != entry["downloadURL"]]
+          existing = [v for v in app.get("versions", []) if v.get("downloadURL") != entry["downloadURL"] and v.get("version") != ver]
           app["versions"] = [entry] + existing[:9]
           p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY

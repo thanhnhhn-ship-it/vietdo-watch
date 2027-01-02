@@ -38,6 +38,11 @@ struct PhoneMapView: View {
     @State private var showLayersSheet: Bool = false
     @State private var showStepsSheet: Bool = false
 
+    // VietDo 3D WebGL (Cloud Run Live Engine) State
+    @State private var is3DWebLoading: Bool = true
+    @State private var is3DWebLoadFailed: Bool = false
+    @State private var web3DReloadTrigger: Int = 0
+
     // Live iPhone Navigation State
     @State private var isNavigatingOnPhone: Bool = false
     @State private var currentStepIndex: Int = 0
@@ -74,9 +79,11 @@ struct PhoneMapView: View {
             mapSurfaceView
                 .ignoresSafeArea(edges: .top)
 
-            // 2. Lớp Giao diện Nổi (Dẫn đường Trực tiếp HOẶC Tìm kiếm & Khám phá)
+            // 2. Lớp Giao diện Nổi (Dẫn đường Trực tiếp HOẶC Tìm kiếm & Khám phá HOẶC ViệtĐồ 3D)
             if isNavigatingOnPhone, let route = activeRoute {
                 livePhoneNavigationOverlay(route: route)
+            } else if cfg.mapEngine == .vietdo3D {
+                vietdo3DControlsOverlay
             } else {
                 exploreOverlay
             }
@@ -168,6 +175,14 @@ struct PhoneMapView: View {
     @ViewBuilder
     private var mapSurfaceView: some View {
         switch cfg.mapEngine {
+        case .vietdo3D:
+            VietDo3DWebView(
+                url: URL(string: "https://vietdo-map.cloud.run")!,
+                isLoading: $is3DWebLoading,
+                loadFailed: $is3DWebLoadFailed,
+                reloadTrigger: web3DReloadTrigger
+            )
+
         case .googleMaps:
             #if canImport(GoogleMaps)
             if canRenderGoogleMapsSDK {
@@ -317,16 +332,143 @@ struct PhoneMapView: View {
     }
 
     private var activeEngineShortLabel: String {
-        if canRenderGoogleMapsSDK {
-            return "Google Maps • \(cfg.googleMapType.displayName)"
-        }
         switch cfg.mapEngine {
+        case .vietdo3D:
+            return "ViệtĐồ 3D • Cloud Run"
         case .googleMaps:
+            if canRenderGoogleMapsSDK {
+                return "Google Maps • \(cfg.googleMapType.displayName)"
+            }
             return "Bản đồ Miễn phí VN"
         case .appleVector:
             return "Apple MapKit VN"
         case .osmOffline:
             return "OSM Thời gian thực"
+        }
+    }
+
+    // MARK: - Lớp điều khiển nổi cho Bản đồ ViệtĐồ 3D WebGL (Cloud Run)
+
+    private var vietdo3DControlsOverlay: some View {
+        VStack(spacing: 8) {
+            // Khi đang tải hoặc tải thất bại
+            if is3DWebLoading {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .tint(.orange)
+                        .scaleEffect(0.8)
+                    Text("Đang tải ViệtĐồ 3D & Vệ tinh 2026...")
+                        .font(.caption2.bold())
+                        .foregroundColor(.primary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(.ultraThickMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            } else if is3DWebLoadFailed {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "wifi.exclamationmark")
+                            .foregroundColor(.orange)
+                        Text("Không kết nối được Cloud Run. Vui lòng kiểm tra mạng.")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.primary)
+                    }
+                    HStack(spacing: 8) {
+                        Button("Thử lại") {
+                            PhoneHaptics.light()
+                            web3DReloadTrigger += 1
+                        }
+                        .font(.caption2.bold())
+                        .buttonStyle(.borderedProminent)
+                        .tint(.orange)
+
+                        Button("Apple MapKit") {
+                            PhoneHaptics.light()
+                            settingsStore.settings.mapEngine = .appleVector
+                        }
+                        .font(.caption2.bold())
+                        .buttonStyle(.bordered)
+
+                        Button("OSM Offline") {
+                            PhoneHaptics.light()
+                            settingsStore.settings.mapEngine = .osmOffline
+                        }
+                        .font(.caption2.bold())
+                        .buttonStyle(.bordered)
+                    }
+                }
+                .padding(12)
+                .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            Spacer()
+
+            // Cụm nút nổi tối giản góc dưới bên phải để đổi lớp hoặc tải lại
+            HStack(alignment: .bottom) {
+                // Badge trạng thái đồng bộ Watch & Cloud Run
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 7, height: 7)
+                        Text("Cloud Run • Vệ tinh 2026")
+                            .font(.caption2.bold())
+                    }
+                    HStack(spacing: 4) {
+                        Image(systemName: sync.isReachable ? "applewatch.radiowaves.left.and.right" : "applewatch")
+                            .font(.caption2)
+                            .foregroundColor(sync.isReachable ? .green : .orange)
+                        Text(sync.isReachable ? "Watch sẵn sàng" : "Watch chờ đồng bộ")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+
+                Spacer()
+
+                VStack(spacing: 10) {
+                    // Nút làm mới Cloud Run
+                    Button {
+                        PhoneHaptics.light()
+                        web3DReloadTrigger += 1
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThickMaterial, in: Circle())
+                            .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
+                    }
+                    .accessibilityLabel("Tải lại bản đồ ViệtĐồ 3D")
+
+                    // Nút đổi lớp / động cơ bản đồ
+                    Button {
+                        PhoneHaptics.light()
+                        showLayersSheet = true
+                    } label: {
+                        Image(systemName: "square.3.layers.3d")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThickMaterial, in: Circle())
+                            .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
+                    }
+                    .accessibilityLabel("Chọn động cơ hoặc lớp bản đồ")
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 20)
         }
     }
 
@@ -668,8 +810,13 @@ struct PhoneMapView: View {
 
     private var floatingMapControlsStack: some View {
         VStack(spacing: 10) {
-            // Mở Bản đồ 3D Bản sắc Việt & Smart Junction (vietdo-map.cloud.run)
-            Link(destination: URL(string: "https://vietdo-map.cloud.run")!) {
+            // Chuyển sang Bản đồ 3D Bản sắc Việt & Vệ tinh 2026 (Cloud Run)
+            Button {
+                PhoneHaptics.medium()
+                withAnimation {
+                    settingsStore.settings.mapEngine = .vietdo3D
+                }
+            } label: {
                 VStack(spacing: 1) {
                     Text("3D")
                         .font(.system(size: 13, weight: .black))
@@ -682,7 +829,7 @@ struct PhoneMapView: View {
                 .background(Color(red: 0.72, green: 0.11, blue: 0.11), in: Circle())
                 .shadow(color: Color.red.opacity(0.35), radius: 5, y: 2)
             }
-            .accessibilityLabel("Mở Bản đồ 3D Bản sắc Việt & Smart Junction")
+            .accessibilityLabel("Chuyển sang Bản đồ 3D Bản sắc Việt & Vệ tinh 2026")
 
             // Chọn lớp bản đồ & động cơ
             Button {

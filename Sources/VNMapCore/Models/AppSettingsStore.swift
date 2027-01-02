@@ -4,6 +4,7 @@ import CoreLocation
 
 /// Lựa chọn động cơ hiển thị bản đồ trên iPhone.
 public enum MapEngine: String, CaseIterable, Codable, Identifiable {
+    case vietdo3D = "vietdo_3d"
     case googleMaps = "google_maps"
     case appleVector = "apple_vector"
     case osmOffline = "osm_offline"
@@ -12,6 +13,7 @@ public enum MapEngine: String, CaseIterable, Codable, Identifiable {
 
     public var displayName: String {
         switch self {
+        case .vietdo3D: return "ViệtĐồ 3D • Vệ tinh 2026 (Chuẩn Cloud Run)"
         case .googleMaps: return "Google Maps Thông minh"
         case .appleVector: return "Apple MapKit Vector"
         case .osmOffline: return "OSM / Offline PMTiles"
@@ -20,6 +22,7 @@ public enum MapEngine: String, CaseIterable, Codable, Identifiable {
 
     public var subtitle: String {
         switch self {
+        case .vietdo3D: return "Bản sắc Việt 3D, Vệ tinh Copernicus 2026 siêu nét, Smart Junction 67° & Làn đường QCVN 41"
         case .googleMaps: return "Bản đồ Google Maps SDK, giao thông trực tiếp, Places (New) & Routes API"
         case .appleVector: return "Bản đồ vector gốc iOS/watchOS, chạy mượt không cần API Key"
         case .osmOffline: return "Bản đồ mảnh OpenStreetMap & gói bản đồ ngoại tuyến Việt Nam"
@@ -28,6 +31,7 @@ public enum MapEngine: String, CaseIterable, Codable, Identifiable {
 
     public var symbolName: String {
         switch self {
+        case .vietdo3D: return "globe.asia.australia.fill"
         case .googleMaps: return "globe.americas.fill"
         case .appleVector: return "map.fill"
         case .osmOffline: return "internaldrive.fill"
@@ -333,7 +337,7 @@ public struct SyncedAppSettingsPayload: Codable, Equatable {
     }
 
     public static let `default` = SyncedAppSettingsPayload(
-        mapEngine: .appleVector,
+        mapEngine: .vietdo3D,
         googleMapType: .normal,
         mapColorScheme: .system,
         showTrafficLayer: true,
