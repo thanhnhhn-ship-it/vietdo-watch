@@ -507,6 +507,10 @@ struct PhoneSettingsView: View {
                     LabeledContent("Đơn vị", value: AppAuthorInfo.organization)
                     LabeledContent("Chủ quyền biển đảo", value: "Hoàng Sa & Trường Sa (VN)")
 
+                    Link("Bản đồ 3D Bản sắc Việt & Smart Junction (vietdo-map.cloud.run)", destination: URL(string: "https://vietdo-map.cloud.run")!)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.red)
+
                     if let gmpTerms = URL(string: "https://cloud.google.com/maps-platform/terms?utm_campaign=gmp_git_agentskills_v1") {
                         Link("Điều khoản Google Maps Platform", destination: gmpTerms)
                             .font(.caption)

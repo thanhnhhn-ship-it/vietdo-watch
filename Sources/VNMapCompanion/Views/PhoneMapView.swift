@@ -668,6 +668,22 @@ struct PhoneMapView: View {
 
     private var floatingMapControlsStack: some View {
         VStack(spacing: 10) {
+            // Mở Bản đồ 3D Bản sắc Việt & Smart Junction (vietdo-map.cloud.run)
+            Link(destination: URL(string: "https://vietdo-map.cloud.run")!) {
+                VStack(spacing: 1) {
+                    Text("3D")
+                        .font(.system(size: 13, weight: .black))
+                        .foregroundColor(.white)
+                    Image(systemName: "cube.transparent")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white.opacity(0.9))
+                }
+                .frame(width: 44, height: 44)
+                .background(Color(red: 0.72, green: 0.11, blue: 0.11), in: Circle())
+                .shadow(color: Color.red.opacity(0.35), radius: 5, y: 2)
+            }
+            .accessibilityLabel("Mở Bản đồ 3D Bản sắc Việt & Smart Junction")
+
             // Chọn lớp bản đồ & động cơ
             Button {
                 PhoneHaptics.light()
