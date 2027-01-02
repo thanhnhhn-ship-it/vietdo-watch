@@ -181,7 +181,7 @@ final class AppUpdateService: ObservableObject {
 
     private func fetchFromSideStoreSource() async -> AppReleaseInfo? {
         guard let url = URL(string: Self.sideStoreSourceURLString) else { return nil }
-        guard let (data, response) = try? await session.data(for: url),
+        guard let (data, response) = try? await session.data(from: url),
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let apps = json["apps"] as? [[String: Any]],
