@@ -361,3 +361,264 @@ export const SpeedAndSignsHud: React.FC<SpeedAndSignsHudProps> = ({
     </div>
   );
 };
+
+// ============================================================================
+// Biển chỉ dẫn phân làn QCVN 41:2019/BGTVT (Biển R.411 & R.412) & Vòng xuyến
+// ============================================================================
+
+export interface LaneGuidanceAnalysis {
+  lane: 'left' | 'center' | 'right';
+  isRoundabout: boolean;
+  roundaboutExit: number;
+  captionVi: string;
+  showSignal: boolean;
+  signalDirection: 'left' | 'right' | 'none';
+}
+
+export function evaluateLaneTarget(maneuver: string, instruction: string, mode: TravelMode): LaneGuidanceAnalysis {
+  const text = `${maneuver || ''} ${instruction || ''}`.toLowerCase();
+  const isRoundabout = text.includes('vòng xuyến') || text.includes('bùng binh') || text.includes('roundabout');
+  let roundaboutExit = 1;
+  const exitMatch = text.match(/lối ra (?:thứ|số)\s*(\d+)/i) || text.match(/exit\s*(\d+)/i);
+  if (exitMatch) roundaboutExit = Math.max(1, Math.min(6, parseInt(exitMatch[1], 10)));
+
+  if (text.includes('quay đầu') || text.includes('uturn') || text.includes('u-turn')) {
+    return {
+      lane: 'left',
+      isRoundabout: false,
+      roundaboutExit: 1,
+      captionVi: mode === 'car' ? 'Làn trái trong cùng • Xi-nhan quay đầu' : 'Sát dải phân cách • Xi-nhan quay đầu',
+      showSignal: true,
+      signalDirection: 'left',
+    };
+  }
+
+  if (isRoundabout) {
+    return {
+      lane: roundaboutExit > 2 ? 'left' : 'center',
+      isRoundabout: true,
+      roundaboutExit,
+      captionVi: `Vào vòng xuyến • Chuẩn bị lối ra thứ ${roundaboutExit}`,
+      showSignal: true,
+      signalDirection: roundaboutExit > 2 ? 'left' : 'right',
+    };
+  }
+
+  if (text.includes('rẽ trái') || text.includes('chếch trái') || text.includes('nhánh trái') || text.includes('left')) {
+    return {
+      lane: 'left',
+      isRoundabout: false,
+      roundaboutExit: 1,
+      captionVi: mode === 'car' ? 'Đi vào làn trái • Bật xi-nhan trái' : 'Làn rẽ trái • Quan sát gương & xi-nhan',
+      showSignal: true,
+      signalDirection: 'left',
+    };
+  }
+
+  if (text.includes('rẽ phải') || text.includes('chếch phải') || text.includes('nhánh phải') || text.includes('right')) {
+    return {
+      lane: 'right',
+      isRoundabout: false,
+      roundaboutExit: 1,
+      captionVi: mode === 'car' ? 'Đi vào làn phải • Bật xi-nhan phải' : 'Làn xe máy bên phải • Xi-nhan phải',
+      showSignal: true,
+      signalDirection: 'right',
+    };
+  }
+
+  return {
+    lane: 'center',
+    isRoundabout: false,
+    roundaboutExit: 1,
+    captionVi: mode === 'car' ? 'Giữ làn ô tô đi thẳng' : mode === 'motorbike' ? 'Đi thẳng làn xe máy' : 'Đi sát lề phải an toàn',
+    showSignal: false,
+    signalDirection: 'none',
+  };
+}
+
+/** Biển đồ họa QCVN 41:2019 Biển R.411: "Hướng đi trên từng làn đường" */
+export const VietLaneGuidanceBoardSvg: React.FC<{
+  lane: 'left' | 'center' | 'right';
+  mode: TravelMode;
+  width?: number;
+  height?: number;
+}> = ({ lane, mode, width = 114, height = 48 }) => {
+  const isLeft = lane === 'left';
+  const isCenter = lane === 'center';
+  const isRight = lane === 'right';
+
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox="0 0 114 48"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="vn-lane-board-svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id="laneActiveGlow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor="#22C55E" floodOpacity="0.8" />
+        </filter>
+        <linearGradient id="laneBlueBg" x1="0" y1="0" x2="114" y2="48" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#1E3A8A" />
+          <stop offset="1" stopColor="#172554" />
+        </linearGradient>
+      </defs>
+
+      {/* Thân biển báo R.411 màu xanh dương chuẩn QCVN 41 viền trắng */}
+      <rect x="1.5" y="1.5" width="111" height="45" rx="7" fill="url(#laneBlueBg)" stroke="#FFFFFF" strokeWidth="2" />
+
+      {/* Vạch kẻ phân làn nét đứt màu trắng */}
+      <line x1="38" y1="4" x2="38" y2="44" stroke="#FFFFFF" strokeWidth="1.2" strokeDasharray="3 2" strokeOpacity="0.45" />
+      <line x1="76" y1="4" x2="76" y2="44" stroke="#FFFFFF" strokeWidth="1.2" strokeDasharray="3 2" strokeOpacity="0.45" />
+
+      {/* Làn 1 (Trái): Mũi tên Rẽ trái */}
+      <g opacity={isLeft ? 1 : 0.32} filter={isLeft ? 'url(#laneActiveGlow)' : undefined}>
+        <path
+          d="M26 36V22C26 18.5 23.5 16.5 19.5 16.5H12M12 16.5L16.5 12M12 16.5L16.5 21"
+          stroke={isLeft ? '#4ADE80' : '#FFFFFF'}
+          strokeWidth={isLeft ? 3.2 : 2.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {isLeft && (
+          <rect x="3.5" y="40" width="33" height="4" rx="2" fill="#4ADE80" />
+        )}
+      </g>
+
+      {/* Làn 2 (Giữa): Mũi tên Đi thẳng */}
+      <g opacity={isCenter ? 1 : 0.32} filter={isCenter ? 'url(#laneActiveGlow)' : undefined}>
+        <path
+          d="M57 36V13M57 13L51 19M57 13L63 19"
+          stroke={isCenter ? '#4ADE80' : '#FFFFFF'}
+          strokeWidth={isCenter ? 3.2 : 2.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {isCenter && (
+          <rect x="40" y="40" width="34" height="4" rx="2" fill="#4ADE80" />
+        )}
+      </g>
+
+      {/* Làn 3 (Phải): Mũi tên Rẽ phải */}
+      <g opacity={isRight ? 1 : 0.32} filter={isRight ? 'url(#laneActiveGlow)' : undefined}>
+        <path
+          d="M88 36V22C88 18.5 90.5 16.5 94.5 16.5H102M102 16.5L97.5 12M102 16.5L97.5 21"
+          stroke={isRight ? '#4ADE80' : '#FFFFFF'}
+          strokeWidth={isRight ? 3.2 : 2.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {isRight && (
+          <rect x="78" y="40" width="33" height="4" rx="2" fill="#4ADE80" />
+        )}
+      </g>
+
+      {/* Nhãn hiệu QCVN 41 & Biểu tượng loại xe */}
+      <text x="6" y="11" fill="#FEF08A" fontSize="7" fontWeight="800" fontFamily="sans-serif">
+        R.411 {mode === 'car' ? 'Ô TÔ' : 'XE MÁY'}
+      </text>
+    </svg>
+  );
+};
+
+/** Biển đồ họa QCVN 41:2019 Biển W.206 / R.303: Vòng xuyến & Lối ra cụ thể */
+export const VietRoundaboutGlyphSvg: React.FC<{
+  exitNumber: number;
+  size?: number;
+}> = ({ exitNumber, size = 48 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className="vn-roundabout-svg"
+    aria-hidden="true"
+  >
+    <circle cx="24" cy="24" r="22" fill="#1E3A8A" stroke="#FFFFFF" strokeWidth="2" />
+    {/* Vòng xuyến trung tâm */}
+    <circle cx="24" cy="24" r="10" stroke="#FDE047" strokeWidth="2.5" strokeDasharray="5 3" />
+    {/* Mũi tên vào từ dưới */}
+    <path d="M24 41V30M24 30L21 34M24 30L27 34" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    {/* Chỉ báo lối ra được chọn */}
+    <circle cx="24" cy="24" r="7" fill="#DC2626" stroke="#FEF08A" strokeWidth="1.2" />
+    <text x="24" y="27.5" textAnchor="middle" fill="#FFFFFF" fontSize="9.5" fontWeight="900" fontFamily="sans-serif">
+      {exitNumber}
+    </text>
+  </svg>
+);
+
+/** Khối Hướng dẫn Phân làn & Mô phỏng Giao lộ 3D thời gian thực (v8.2) */
+export const JunctionGuidanceCard: React.FC<{
+  instruction: string;
+  maneuver: string;
+  distanceMeters: number;
+  travelMode: TravelMode;
+  distanceUnit: DistanceUnit;
+  onSpeak?: () => void;
+}> = ({ instruction, maneuver, distanceMeters, travelMode, distanceUnit, onSpeak }) => {
+  const analysis = evaluateLaneTarget(maneuver, instruction, travelMode);
+  const isUrgent = distanceMeters <= 50;
+  const isNear = distanceMeters <= 130;
+
+  return (
+    <div className={`vn-junction-guidance-card ${isUrgent ? 'urgent' : isNear ? 'near' : 'cruising'}`}>
+      <div className="vn-junction-head">
+        <div className="vn-junction-tag">
+          <span className="vn-junction-dot" />
+          <strong>GIAO LỘ 3D • QCVN 41</strong>
+        </div>
+        {analysis.showSignal && isNear && (
+          <div className="vn-signal-blink-badge">
+            ⚡ XI-NHAN {analysis.signalDirection === 'left' ? 'TRÁI ↰' : 'PHẢI ↱'}
+          </div>
+        )}
+      </div>
+
+      <div className="vn-junction-body">
+        <div className="vn-junction-visual">
+          {analysis.isRoundabout ? (
+            <VietRoundaboutGlyphSvg exitNumber={analysis.roundaboutExit} size={48} />
+          ) : (
+            <VietLaneGuidanceBoardSvg lane={analysis.lane} mode={travelMode} width={112} height={46} />
+          )}
+        </div>
+
+        <div className="vn-junction-info">
+          <div className="vn-junction-dist-row">
+            <span className={`vn-junction-dist ${isUrgent ? 'urgent' : ''}`}>
+              {formatDistance(distanceMeters, distanceUnit)}
+            </span>
+            <span className="vn-junction-caption">{analysis.captionVi}</span>
+          </div>
+          <div className="vn-junction-instruction">{instruction}</div>
+        </div>
+
+        {onSpeak && (
+          <button
+            type="button"
+            className="vn-junction-speak-btn"
+            onClick={onSpeak}
+            title="Đọc lại phân làn giọng nói tiếng Việt"
+            aria-label="Đọc lại hướng dẫn phân làn"
+          >
+            🔊
+          </button>
+        )}
+      </div>
+
+      {/* Thanh tiến độ khoảng cách ngã rẽ */}
+      <div className="vn-junction-progress-track">
+        <div
+          className="vn-junction-progress-fill"
+          style={{
+            width: `${Math.max(10, Math.min(100, Math.round((1 - Math.min(distanceMeters, 250) / 250) * 100)))}%`,
+          }}
+        />
+      </div>
+    </div>
+  );
+};

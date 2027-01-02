@@ -522,7 +522,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </p>
           </section>
 
-          {/* 4. Giọng nói chỉ đường 3 cấp độ (v8.1) */}
+          {/* 4. Giọng nói chỉ đường 3 cấp độ */}
           <section className="settings-card">
             <div className="card-title-row">
               <Volume2 size={18} />
@@ -539,7 +539,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </label>
 
             <label className="field-label">
-              Cấp độ giọng nói tiếng Việt (v8.1)
+              Cấp độ giọng nói tiếng Việt (v8.2)
               <select
                 value={settings.voiceCoachLevel}
                 onChange={(e) => patch('voiceCoachLevel', e.target.value as AppSettings['voiceCoachLevel'])}
@@ -732,7 +732,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="settings-card">
             <h3>Giới thiệu &amp; Bản quyền</h3>
             <p className="hint-text">
-              <strong>ViệtĐồ 3D v8.1 • WatchOS Ultra Pro</strong> — Giọng nói tiếng Việt 3 cấp độ (Xe máy / Ô tô / Camera 300m), Chế độ Đi phượt tiết kiệm pin, Watch Live HUD 0đ &amp; Fold 6 Car Cockpit.
+              <strong>ViệtĐồ 3D v8.2 • WatchOS Ultra Pro</strong> — Góc nhìn giao lộ 3D Smart Junction, Biển gộp làn R.411/R.412 QCVN 41:2019, Cứu hộ khẩn cấp SOS Trắc địa (WGS-84/VN-2000), Giọng nói tiếng Việt 3 cấp độ, Watch Live HUD 0đ &amp; Fold 6 Car Cockpit.
               <br />
               Bản quyền tác giả: <strong>Phạm Ngọc Thanh (Agribank)</strong>.
               <br />

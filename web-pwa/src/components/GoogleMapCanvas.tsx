@@ -134,11 +134,11 @@ export const GoogleMapCanvas: React.FC<GoogleMapCanvasProps> = ({
           gestureHandling="greedy"
           disableDefaultUI
           style={{ width: '100%', height: '100%' }}
-          onClick={(ev) => {
+          onClick={(ev: any) => {
             const ll = ev.detail?.latLng;
             if (ll) onTapCoordinate({ lat: ll.lat, lng: ll.lng });
           }}
-          onCameraChanged={(ev) => {
+          onCameraChanged={(ev: any) => {
             const c = ev.detail?.center;
             const z = ev.detail?.zoom;
             if (c && typeof z === 'number') {

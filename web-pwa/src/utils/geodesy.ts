@@ -178,3 +178,17 @@ export function computeGeodeticInfo(lat: number, lng: number, heading = 0, serve
     elevationM,
   };
 }
+
+/** Soạn tin nhắn Cứu hộ Trắc địa Khẩn cấp (SOS Rescue Format) */
+export function formatSosRescueMessage(info: GeodeticInfo, address?: string | null): string {
+  return [
+    '🆘 [CỨU HỘ KHẨN CẤP - VIỆTĐỒ 3D]',
+    `Vị trí: ${address || 'Việt Nam'}`,
+    `WGS-84: ${info.latDec}, ${info.lngDec}`,
+    `DMS: ${info.latDms}, ${info.lngDms}`,
+    `MGRS: ${info.mgrs}`,
+    info.vn2000,
+    `Độ cao: +${info.elevationM}m • La bàn: ${info.compassDeg}° ${info.compassCardinal} (${info.compassNameVi})`,
+    `Bản đồ: https://vietdo-map.cloud.run/?lat=${info.latDec}&lng=${info.lngDec}`,
+  ].join('\n');
+}

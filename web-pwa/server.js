@@ -1562,7 +1562,7 @@ app.get('/privacy', (_req, res) => {
       `
       <section class="card">
         <h2>1. Dữ liệu vị trí (Location Data)</h2>
-        <p>ViệtĐồ 3D chỉ sử dụng tọa độ GPS chính xác từ iPhone và Apple Watch để hiển thị vị trí hiện tại trên bản đồ 3D, tính tuyến đường, cảnh báo giới hạn tốc độ P.127 và biển báo giao thông QCVN 41 theo thời gian thực.</p>
+        <p>ViệtĐồ 3D chỉ sử dụng tọa độ GPS chính xác từ iPhone và Apple Watch để hiển thị vị trí hiện tại trên bản đồ 3D, tính tuyến đường, hiển thị góc nhìn giao lộ thông minh 3D Smart Junction, biển gộp làn R.411/R.412 QCVN 41:2019, cảnh báo giới hạn tốc độ P.127 và chia sẻ tọa độ cứu hộ khẩn cấp SOS Trắc địa (WGS-84/VN-2000) theo thời gian thực.</p>
         <p><strong>Không theo dõi &amp; Không bán dữ liệu:</strong> Vị trí của bạn không được gắn định danh cá nhân, không lưu lịch sử di chuyển trên máy chủ và không chia sẻ cho bên quảng cáo.</p>
       </section>
       <section class="card">
@@ -1578,7 +1578,7 @@ app.get('/privacy', (_req, res) => {
       </section>
       <section class="card">
         <h2>4. English Summary (App Store Review)</h2>
-        <p>ViệtĐồ 3D accesses precise location strictly for real-time map display, turn-by-turn navigation, and Vietnamese QCVN 41 speed/traffic sign alerts. Microphone access is used solely on explicit user tap for voice search commands. Personal saved places remain on-device and are never tracked, sold, or linked to user identity.</p>
+        <p>ViệtĐồ 3D accesses precise location strictly for real-time map display, 3D smart junction view, multi-lane QCVN 41 guidance, turn-by-turn navigation, geodetic emergency SOS, and speed/traffic sign alerts. Microphone access is used solely on explicit user tap for voice search commands. Personal saved places remain on-device and are never tracked, sold, or linked to user identity.</p>
       </section>
       `
     )
@@ -1595,8 +1595,8 @@ app.get('/support', (_req, res) => {
       <section class="card">
         <h2>1. Tính năng chính trên iPhone &amp; Apple Watch</h2>
         <ul>
-          <li><strong>Bản đồ 3D nổi khối &amp; Vệ tinh 2026:</strong> Tòa nhà 3D, địa hình đồi núi 3D, Fusion 30cm + Sentinel-2 L2A mới nhất.</li>
-          <li><strong>Cảnh báo tốc độ P.127 &amp; Biển báo QCVN 41:</strong> Tự cập nhật tốc độ theo đường và loại xe (Xe máy / Ô tô), cảnh báo camera, trường học, công trường, đường sắt.</li>
+          <li><strong>Bản đồ 3D nổi khối &amp; Vệ tinh 2026:</strong> Tòa nhà 3D, địa hình đồi núi 3D, Fusion 30cm + Sentinel-2 L2A mới nhất, góc nhìn giao lộ thông minh 3D Smart Junction tự nâng góc nghiêng 67° khi áp sát điểm rẽ.</li>
+          <li><strong>Cảnh báo tốc độ P.127 &amp; Biển báo QCVN 41:</strong> Biển gộp làn R.411/R.412 trực quan, vòng xuyến W.206 đếm lối ra, tự cập nhật tốc độ theo đường và loại xe (Xe máy / Ô tô), cảnh báo camera, trường học, công trường, đường sắt, phát tín hiệu cứu hộ SOS trắc địa 1 chạm.</li>
           <li><strong>Apple Watch 3D Pro:</strong> Ra lệnh giọng nói tiếng Việt, lưu Điểm hay đến ★, Ghim vị trí Đỗ xe 🅿️, Chế độ Đi mưa chống bấm nhầm, Double Tap, Siri Shortcuts, Smart Stack Widget và màn hình Luôn sáng OLED.</li>
         </ul>
       </section>
@@ -1686,7 +1686,7 @@ app.get('/watch', (_req, res) => {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-<title>ViệtĐồ Watch HUD v8.1</title>
+<title>ViệtĐồ Watch HUD v8.2</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded",sans-serif;overflow:hidden}
@@ -1729,7 +1729,7 @@ body.sun .btn.on{background:#15803d;color:#fff}
 </head>
 <body>
 <div class="wrap">
-  <div id="rib" class="ribbon">VIỆTĐỒ WATCH ULTRA v8.1 • ĐỒNG BỘ 0Đ</div>
+  <div id="rib" class="ribbon">VIỆTĐỒ WATCH ULTRA v8.2 • QCVN 41 &amp; LÀN 3D</div>
   <div id="hero" class="hero" title="Chạm để nghe đọc chỉ đường tiếng Việt">
     <div id="arr" class="arrowBox">↑</div>
     <div class="distCol">
@@ -1750,10 +1750,11 @@ body.sun .btn.on{background:#15803d;color:#fff}
   </div>
   <div id="ft" class="foot">
     <div id="p127" class="p127">50</div>
-    <div class="spd"><strong id="spd">0 km/h</strong><span id="eta">Chạm 🔊/🔋/☀️ để bật</span></div>
+    <div class="spd"><strong id="spd">0 km/h</strong><span id="eta">Chạm 🔊/🔋/☀️/🆘 để bật</span></div>
     <button id="ecoBtn" class="btn" type="button" title="Chế độ Đi phượt tiết kiệm pin">🔋</button>
     <button id="voxBtn" class="btn" type="button" title="Đổi 3 cấp giọng nói tiếng Việt">🔊</button>
     <button id="sunBtn" class="btn" type="button" title="Chế độ Nắng gắt">☀️</button>
+    <button id="sosBtn" class="btn" type="button" style="background:#dc2626;color:#fff;border:1px solid #fde047" title="Phát tín hiệu SOS cứu hộ trắc địa">🆘</button>
   </div>
 </div>
 <script>
@@ -1791,6 +1792,14 @@ body.sun .btn.on{background:#15803d;color:#fff}
     if(latestState)applyState(latestState);
   };
   $('hero').onclick=function(){speakVi(buildVoiceLine(latestState,voiceLevels[voiceIdx]));};
+  $('sosBtn').onclick=function(){
+    var locTxt=latestState&&latestState.street?latestState.street:'Vị trí GPS';
+    var speedTxt=(latestState?(latestState.speedKmh||0):0)+' km/h';
+    var msg='🆘 CỨU HỘ KHẨN CẤP (VIỆTĐỒ 3D v8.2):\n- Địa chỉ: '+locTxt+'\n- Tốc độ: '+speedTxt+'\n- Trạng thái: Cần hỗ trợ cứu hộ giao thông khẩn cấp.';
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(msg).catch(function(){});}
+    speakVi('Đã sao chép tin nhắn cứu hộ khẩn cấp.');
+    alert('ĐÃ SAO CHÉP TÍN HIỆU CỨU HỘ KHẨN CẤP:\n\n'+msg+'\n\n(Dán vào tin nhắn SMS/Zalo gửi người thân hoặc cứu hộ 114/115)');
+  };
   function applyState(s){
     latestState=s;
     if(s.enduranceMode&&!eco){eco=true;document.body.classList.add('eco');$('ecoBtn').classList.add('on');restartPoll();}
@@ -1818,7 +1827,7 @@ body.sun .btn.on{background:#15803d;color:#fff}
     var r=$('rib');
     var rCls=s.alertLevel||(eco?'eco':'');
     r.className='ribbon'+(rCls?(' '+rCls):'');
-    r.textContent=s.alertText||(eco?('🔋 PHƯỢT TIẾT KIỆM PIN • '+voiceNames[lvl].toUpperCase()):('VIỆTĐỒ ULTRA v8.1 • '+(code?('MÃ '+code):voiceNames[lvl].toUpperCase())));
+    r.textContent=s.alertText||(eco?('🔋 PHƯỢT TIẾT KIỆM PIN • '+voiceNames[lvl].toUpperCase()):('VIỆTĐỒ ULTRA v8.2 • '+(code?('MÃ '+code):voiceNames[lvl].toUpperCase())));
     if($('voxBtn').classList.contains('on')&&s.alertText&&(s.alertLevel==='camera'||s.alertLevel==='danger')&&lastSpoken!==s.alertText){
       lastSpoken=s.alertText;speakVi('Cảnh báo! '+s.alertText);
     }
@@ -1839,7 +1848,7 @@ body.sun .btn.on{background:#15803d;color:#fff}
   }else if(navigator.geolocation){
     navigator.geolocation.watchPosition(function(p){
       var kmh=p.coords.speed>0?Math.round(p.coords.speed*3.6):0;
-      applyState({hasGuidance:false,direction:'straight',distMeters:0,speedKmh:kmh,speedLimit:50,street:'Định vị GPS độc lập',laneCaption:'Tọa độ '+p.coords.latitude.toFixed(4)+', '+p.coords.longitude.toFixed(4),etaText:'Mở ?sync=MÃ từ iPhone để đồng bộ',alertText:'GPS TRỰC TIẾP • VIỆTĐỒ v8.1'});
+      applyState({hasGuidance:false,direction:'straight',distMeters:0,speedKmh:kmh,speedLimit:50,street:'Định vị GPS độc lập',laneCaption:'Tọa độ '+p.coords.latitude.toFixed(4)+', '+p.coords.longitude.toFixed(4),etaText:'Mở ?sync=MÃ từ iPhone để đồng bộ',alertText:'GPS TRỰC TIẾP • VIỆTĐỒ v8.2'});
     },function(){},{enableHighAccuracy:!eco,maximumAge:eco?5000:2000});
   }
 })();

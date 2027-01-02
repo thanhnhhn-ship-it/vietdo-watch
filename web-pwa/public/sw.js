@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vietdo-gnav-v81-voice-endurance';
+const CACHE_NAME = 'vietdo-gnav-v82-junction-lanes';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-1024.png'];
 
 self.addEventListener('install', (event) => {

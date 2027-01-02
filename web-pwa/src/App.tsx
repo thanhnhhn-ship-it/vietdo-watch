@@ -35,6 +35,7 @@ import { CommunityReportModal } from './components/CommunityReportModal';
 import {
   DongSonCrestSvg,
   SpeedAndSignsHud,
+  JunctionGuidanceCard,
   type NearbySignDisplay,
 } from './components/VietnamTrafficSigns';
 import {
@@ -997,6 +998,14 @@ export function App() {
 
   const currentStep = activeRoute?.steps[Math.min(stepIndex, Math.max(0, (activeRoute?.steps.length ?? 1) - 1))];
   const nextStep = activeRoute?.steps[stepIndex + 1];
+
+  const distanceToCurrentStepMeters =
+    userLocation && currentStep
+      ? haversineMeters(userLocation, { lat: currentStep.lat, lng: currentStep.lng })
+      : (currentStep?.distanceMeters ?? 100);
+
+  const isApproachingJunction = Boolean(isNavigating && currentStep && distanceToCurrentStepMeters <= 220);
+
   const lastSyncClock = liveSync?.syncedAt
     ? new Date(liveSync.syncedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
     : null;
@@ -1084,6 +1093,8 @@ export function App() {
             tileVersion={tileVersion}
             settings={settings}
             isNavigating={isNavigating}
+            isApproachingJunction={isApproachingJunction}
+            targetManeuverPoint={currentStep ? { lat: currentStep.lat, lng: currentStep.lng } : null}
             userLocation={userLocation}
             gpsAccuracyMeters={gpsAccuracyMeters}
             places={resultPlaces}
@@ -1130,24 +1141,41 @@ export function App() {
       {isNavigating && activeRoute ? (
         <>
           <div className="nav-top-banner">
-            <div className="nav-maneuver-row">
-              <div className="nav-arrow-box">
-                <Navigation size={28} />
-              </div>
-              <div className="nav-instruction-col">
-                <div className="nav-dist-big">
-                  {formatDistance(
-                    userLocation && currentStep
-                      ? haversineMeters(userLocation, { lat: currentStep.lat, lng: currentStep.lng })
-                      : currentStep?.distanceMeters ?? activeRoute.totalDistanceMeters,
-                    settings.distanceUnit
-                  )}
+            {isApproachingJunction && currentStep ? (
+              <JunctionGuidanceCard
+                instruction={currentStep.instruction}
+                maneuver={currentStep.maneuver}
+                distanceMeters={distanceToCurrentStepMeters}
+                travelMode={activeRoute.mode}
+                distanceUnit={settings.distanceUnit}
+                onSpeak={() => {
+                  const prompt = buildVoiceCoachTurnPrompt({
+                    level: settings.voiceCoachLevel,
+                    step: currentStep,
+                    nextStep,
+                    distanceMeters: distanceToCurrentStepMeters,
+                    speedLimitKmh: effectiveSpeedLimitKmh,
+                    mode: activeRoute.mode,
+                    manualRepeat: true,
+                  });
+                  if (prompt) speakGuidance(prompt, settings, true);
+                }}
+              />
+            ) : (
+              <div className="nav-maneuver-row">
+                <div className="nav-arrow-box">
+                  <Navigation size={28} />
                 </div>
-                <div className="nav-instruction-text">{currentStep?.instruction || activeRoute.destination.name}</div>
+                <div className="nav-instruction-col">
+                  <div className="nav-dist-big">
+                    {formatDistance(distanceToCurrentStepMeters, settings.distanceUnit)}
+                  </div>
+                  <div className="nav-instruction-text">{currentStep?.instruction || activeRoute.destination.name}</div>
+                </div>
+                <DongSonCrestSvg size={26} className="nav-crest-mark" />
               </div>
-              <DongSonCrestSvg size={26} className="nav-crest-mark" />
-            </div>
-            {nextStep && (
+            )}
+            {nextStep && !isApproachingJunction && (
               <div className="nav-next-preview">
                 <span>Tiếp theo:</span> {nextStep.instruction}
               </div>
@@ -1902,6 +1930,8 @@ export function App() {
           gpsAccuracyMeters={gpsAccuracyMeters}
           currentAddress={liveSync?.currentAddress ?? null}
           settings={settings}
+          activeStep={currentStep}
+          distanceToTurnMeters={isNavigating ? distanceToCurrentStepMeters : null}
           onSelectSign={(alert) => {
             setShowCockpitHud(false);
             moveCamera({ lat: alert.lat, lng: alert.lng }, Math.max(zoom, 17));

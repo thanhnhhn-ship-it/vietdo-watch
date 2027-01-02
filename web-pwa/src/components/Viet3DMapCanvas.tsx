@@ -32,6 +32,8 @@ interface Viet3DMapCanvasProps {
   homePlace: PlaceItem | null;
   workPlace: PlaceItem | null;
   activeRoute: ComputedRoute | null;
+  isApproachingJunction?: boolean;
+  targetManeuverPoint?: LatLng | null;
   onSelectPlace: (place: PlaceItem) => void;
   onTapCoordinate: (coord: LatLng) => void;
   onCameraChange: (coord: LatLng, zoom: number, bearing: number, pitch: number) => void;
@@ -427,7 +429,9 @@ export const Viet3DMapCanvas: React.FC<Viet3DMapCanvasProps> = (props) => {
 
   const targetPitch = props.settings.enable3DMode
     ? props.isNavigating
-      ? Math.max(props.settings.pitch3DDegrees, 64)
+      ? props.isApproachingJunction
+        ? 67
+        : Math.max(props.settings.pitch3DDegrees, 64)
       : props.settings.pitch3DDegrees
     : 0;
 
@@ -451,14 +455,14 @@ export const Viet3DMapCanvas: React.FC<Viet3DMapCanvasProps> = (props) => {
         fadeDuration: 150,
       });
 
-      map.on('error', (ev) => {
+      map.on('error', (ev: any) => {
         const msg = String((ev as { error?: { message?: string } })?.error?.message || '');
         if (/webgl|context/i.test(msg)) {
           setWebglOk(false);
         }
       });
 
-      map.on('click', (e) => {
+      map.on('click', (e: any) => {
         callbacksRef.current.onTapCoordinate({ lat: e.lngLat.lat, lng: e.lngLat.lng });
       });
 
@@ -706,6 +710,14 @@ export const Viet3DMapCanvas: React.FC<Viet3DMapCanvasProps> = (props) => {
       );
     }
 
+    if (props.targetManeuverPoint && props.isApproachingJunction) {
+      addHtmlMarker(
+        [props.targetManeuverPoint.lng, props.targetManeuverPoint.lat],
+        `<div class="vn-junction-target-beacon"><span class="vn-junction-ring"></span><span class="vn-junction-core"></span></div>`,
+        { pointerNone: true }
+      );
+    }
+
     if (props.userLocation) {
       addHtmlMarker(
         [props.userLocation.lng, props.userLocation.lat],
@@ -722,6 +734,8 @@ export const Viet3DMapCanvas: React.FC<Viet3DMapCanvasProps> = (props) => {
     props.places,
     props.selectedPlace,
     props.userLocation,
+    props.targetManeuverPoint,
+    props.isApproachingJunction,
   ]);
 
   // Dự phòng mượt sang Leaflet 2D nếu thiết bị cũ không có WebGL

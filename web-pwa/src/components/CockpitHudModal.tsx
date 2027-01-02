@@ -23,13 +23,16 @@ import {
   type LatLng,
   type RoadAlertItem,
   type RoadSpeedIntel,
+  type RouteStepItem,
   type TravelMode,
 } from '../types';
 import {
   VietTrafficSignSvg,
+  VietLaneGuidanceBoardSvg,
+  evaluateLaneTarget,
   type NearbySignDisplay,
 } from './VietnamTrafficSigns';
-import { computeGeodeticInfo } from '../utils/geodesy';
+import { computeGeodeticInfo, formatSosRescueMessage } from '../utils/geodesy';
 
 interface CockpitHudModalProps {
   isOpen: boolean;
@@ -47,6 +50,8 @@ interface CockpitHudModalProps {
   gpsAccuracyMeters: number | null;
   currentAddress: string | null;
   settings: AppSettings;
+  activeStep?: RouteStepItem | null;
+  distanceToTurnMeters?: number | null;
   onSelectSign?: (alert: RoadAlertItem) => void;
 }
 
@@ -66,6 +71,8 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
   gpsAccuracyMeters,
   currentAddress,
   settings,
+  activeStep,
+  distanceToTurnMeters,
   onSelectSign,
 }) => {
   const [isMirrored, setIsMirrored] = useState<boolean>(false);
@@ -148,7 +155,7 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
   if (!isOpen) return null;
 
   const handleCopyGeodesy = () => {
-    const text = `[ViệtĐồ 3D - Tọa độ Trắc địa]\nĐịa chỉ: ${currentAddress || 'Việt Nam'}\nWGS-84 Dec: ${geodesy.latDec}, ${geodesy.lngDec}\nWGS-84 DMS: ${geodesy.latDms}, ${geodesy.lngDms}\nMGRS: ${geodesy.mgrs}\n${geodesy.vn2000}\nĐộ cao DEM: +${geodesy.elevationM} m • La bàn: ${geodesy.compassDeg}° ${geodesy.compassCardinal} (${geodesy.compassNameVi})\nhttps://vietdo-map.cloud.run/?lat=${geodesy.latDec}&lng=${geodesy.lngDec}`;
+    const text = formatSosRescueMessage(geodesy, currentAddress);
     navigator.clipboard?.writeText(text);
     setCopiedGeodesy(true);
     setTimeout(() => setCopiedGeodesy(false), 2500);
@@ -171,7 +178,7 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
         <div className="vn-hud-brand">
           <div className="vn-hud-brand-dot live-pulse" />
           <span className="vn-hud-brand-title">VIỆTĐỒ COCKPIT HUD</span>
-          <span className="vn-hud-brand-sub">v7.0 • QCVN 41</span>
+          <span className="vn-hud-brand-sub">v8.2 • QCVN 41</span>
         </div>
 
         <div className="vn-hud-actions">
@@ -231,6 +238,25 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
             </span>
           </div>
         </div>
+
+        {/* Hướng dẫn phân làn & Giao lộ QCVN 41 R.411 khi đang dẫn đường */}
+        {activeStep && typeof distanceToTurnMeters === 'number' && distanceToTurnMeters <= 260 && (
+          <div className="vn-hud-junction-strip">
+            <VietLaneGuidanceBoardSvg
+              lane={evaluateLaneTarget(activeStep.maneuver, activeStep.instruction, travelMode).lane}
+              mode={travelMode}
+              width={104}
+              height={44}
+            />
+            <div className="vn-hud-junction-copy">
+              <div className="vn-hud-junction-dist-tag">
+                <strong>{formatDistance(distanceToTurnMeters, distanceUnit)}</strong>
+                <span>• {evaluateLaneTarget(activeStep.maneuver, activeStep.instruction, travelMode).captionVi}</span>
+              </div>
+              <div className="vn-hud-junction-inst">{activeStep.instruction}</div>
+            </div>
+          </div>
+        )}
 
         {/* Cụm trung tâm: Đồng hồ tốc độ khổng lồ + Biển báo P.127 / P.104 / P.110a */}
         <div className={`vn-hud-center-cluster ${isOverspeed || isMotoOnExpressway ? 'danger' : isNearLimit ? 'warn' : 'safe'}`}>
@@ -343,6 +369,15 @@ export const CockpitHudModal: React.FC<CockpitHudModalProps> = ({
             >
               {copiedGeodesy ? <Check size={14} /> : <Copy size={14} />}
               <span>{copiedGeodesy ? 'Đã chép' : 'Sao chép tọa độ'}</span>
+            </button>
+            <button
+              type="button"
+              className="vn-hud-subbtn vn-sos-share-btn"
+              onClick={handleCopyGeodesy}
+              title="Sao chép tin nhắn cứu hộ trắc địa khẩn cấp kèm WGS-84/VN-2000/MGRS"
+            >
+              <Share2 size={14} />
+              <span>{copiedGeodesy ? 'Đã chép SOS' : '🆘 Cứu hộ SOS'}</span>
             </button>
           </div>
 
