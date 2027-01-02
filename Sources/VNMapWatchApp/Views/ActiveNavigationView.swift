@@ -1191,8 +1191,7 @@ struct ActiveNavigationView: View {
         Task {
             let results = await VietnamSearchService.shared.search(
                 query: query,
-                near: locationManager.currentCoordinate,
-                limit: 3
+                near: locationManager.currentCoordinate
             )
             if let nearest = results.first {
                 actionFeedback = "Đang dẫn tới \(nearest.name)"

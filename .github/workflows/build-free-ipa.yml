@@ -7,23 +7,29 @@ on:
     paths:
       - 'Sources/**'
       - 'project.yml'
+      - 'project-free.yml'
+      - '.github/workflows/build-free-ipa.yml'
+
+permissions:
+  contents: write
 
 jobs:
   build-unsigned-ipa:
-    name: Build VietDoWatch-unsigned.ipa (iPhone + Apple Watch arm64)
+    name: Build VietDoWatch-unsigned.ipa (2 App ID chuẩn SideStore • iPhone + Watch arm64)
     runs-on: macos-latest
 
     steps:
       - name: 1. Tải mã nguồn VietDoWatch
         uses: actions/checkout@v4
 
-      - name: 2. Cài đặt XcodeGen & sinh VietDoWatch.xcodeproj
+      - name: 2. Cài đặt XcodeGen & sinh dự án 2 App ID (project-free.yml)
         run: |
           brew install xcodegen
-          xcodegen generate
+          xcodegen generate --spec project-free.yml
 
       - name: 3. Biên dịch Archive arm64 (iPhone Companion + Embedded Apple Watch App)
         run: |
+          set -o pipefail
           xcodebuild archive \
             -project VietDoWatch.xcodeproj \
             -scheme VNMapCompanion \
@@ -56,9 +62,65 @@ jobs:
 
           ls -lh "$PWD/../VietDoWatch-unsigned.ipa"
 
-      - name: 5. Xuất tệp VietDoWatch-unsigned.ipa để tải về Windows
+      - name: 5. Xuất tệp VietDoWatch-unsigned.ipa dạng Artifact
         uses: actions/upload-artifact@v4
         with:
           name: VietDoWatch-unsigned-ipa
           path: build/VietDoWatch-unsigned.ipa
           retention-days: 30
+
+      - name: 6. Phát hành lên GitHub Releases & Cập nhật nguồn SideStore OTA tự động
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep 'MARKETING_VERSION:' project-free.yml | awk '{print $2}' | tr -d '"')
+          BUILD_NUM=$(grep 'CURRENT_PROJECT_VERSION:' project-free.yml | awk '{print $2}' | tr -d '"')
+          TAG="v${VERSION}-b${BUILD_NUM}-${GITHUB_RUN_NUMBER}"
+          IPA_PATH="$PWD/build/VietDoWatch-unsigned.ipa"
+          IPA_SIZE=$(stat -f%z "$IPA_PATH")
+
+          gh release create "$TAG" "$IPA_PATH" \
+            --title "ViệtĐồ 3D v${VERSION} (Build ${BUILD_NUM} • 2 App ID chuẩn SideStore 0đ)" \
+            --notes "Bản build tự động arm64 chuẩn 2 App ID (iPhone + Apple Watch Ultra Pro v${VERSION}): Giọng nói tiếng Việt 3 cấp độ, Chế độ Đi phượt tiết kiệm pin, Sơ đồ 3 làn, La bàn Beeline, Backtrack ngoại tuyến & Báo cáo cộng đồng 1 chạm từ cổ tay." \
+            --latest
+
+          python3 - <<PY
+          import datetime, json, pathlib
+          p = pathlib.Path("sidestore-source.json")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          data["name"] = "ViệtĐồ 3D Official Source"
+          data["tintColor"] = "#B91C1C"
+          app = data["apps"][0]
+          app["name"] = "ViệtĐồ 3D"
+          app["subtitle"] = "Bản đồ 3D Việt Nam & Apple Watch Ultra Pro v${VERSION}"
+          app["localizedDescription"] = (
+              "Bản đồ 3D bản sắc Việt cho iPhone & Apple Watch: 4 phương tiện (Ô tô • Xe máy • Xe đạp • Đi bộ), "
+              "Giọng nói tiếng Việt 3 cấp độ (Ngắn gọn / Chi tiết / Camera 300m), Chế độ Đi phượt tiết kiệm pin, "
+              "Sơ đồ 3 làn đường, La bàn Beeline Moto II, Backtrack ngoại tuyến và Báo cáo cộng đồng 1 chạm."
+          )
+          app["tintColor"] = "#B91C1C"
+          entry = {
+              "version": "${VERSION}",
+              "buildVersion": "${BUILD_NUM}.${GITHUB_RUN_NUMBER}",
+              "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "localizedDescription": (
+                  "• Giọng nói tiếng Việt 3 cấp độ (Xe máy ngắn gọn / Ô tô chi tiết / Camera & Biển báo 300m)\n"
+                  "• Chế độ Đi phượt tiết kiệm pin kéo dài ~2x thời lượng pin Apple Watch\n"
+                  "• Giao diện WatchOS 4 trang Ultra Pro: Làn đường, La bàn Beeline, ClimbPro & Backtrack ngoại tuyến\n"
+                  "• Tối ưu 2 App ID cài mượt 100% qua SideStore 0đ không cần PC lần sau"
+              ),
+              "downloadURL": "https://github.com/thanhnhhn-ship-it/vietdo-watch/releases/download/${TAG}/VietDoWatch-unsigned.ipa",
+              "size": int("${IPA_SIZE}"),
+              "minOSVersion": "17.0",
+          }
+          existing = [v for v in app.get("versions", []) if v.get("downloadURL") != entry["downloadURL"]]
+          app["versions"] = [entry] + existing[:9]
+          p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main || true
+          git add sidestore-source.json
+          git commit -m "chore(ota): publish VietDo 3D v${VERSION} SideStore OTA (${TAG}) [skip ci]" || true
+          git push origin main || true
